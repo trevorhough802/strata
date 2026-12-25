@@ -124,6 +124,29 @@ class UiTest {
         rule.runOnUiThread { Core.undo() }; settle(); assertEquals(before, Core.layout)
     }
 
+    @Test fun quickDropStillCounts() {
+        start(); val a = Core.layout.pages[0].items.filter { it.kind == Kind.APP }; val from = centre(Core.appIndex[a[0].app]!!.label); val to = centre(Core.appIndex[a[1].app]!!.label)
+        rule.onRoot().performTouchInput { down(from); advanceEventTime(700); move() }; settle()
+        // Let go at once, before the target has had time to settle.
+        rule.onRoot().performTouchInput { for (i in 1..4) moveTo(from + (to - from) * (i / 4f)); up() }; settle()
+        assertTrue("quick drop was lost", Core.layout.pages[0].items.any { it.kind == Kind.FOLDER && it.apps.toSet() == setOf(a[0].app, a[1].app) })
+    }
+
+    @Test fun focusElsewhereDoesNotTurnThePage() {
+        start(); val n = Core.layout.pages[0].items.first { it.kind == Kind.APP }.let { Core.appIndex[it.app]!!.label }; val at = centre(n)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val off = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("off screen and focusable") { it.boundsInRoot.isEmpty && it.config.contains(androidx.compose.ui.semantics.SemanticsActions.RequestFocus) })
+        assertTrue("nothing to focus", off.fetchSemanticsNodes().isNotEmpty())
+        off.fetchSemanticsNodes().take(3).forEach { x -> rule.runOnUiThread { x.config[androidx.compose.ui.semantics.SemanticsActions.RequestFocus].action!!() }; settle() }
+        assertEquals(at, centre(n))
+    }
+
+    @Test fun addingToANewPageShowsIt() {
+        start(); val had = Core.layout.pages.size
+        rule.runOnUiThread { Ui.goTo(Core.add(Item(Core.newId(), Kind.BUILTIN, w = 5, h = 6, title = ""), 0)) }; settle(); settle()
+        assertEquals(had + 1, Core.layout.pages.size); assertEquals(had, Ui.homePage)
+    }
+
     @Test fun dragMovesRemovesAndDocks() {
         start(); val i = Core.layout.pages[0].items.first { it.kind == Kind.APP }; val n = Core.appIndex[i.app]!!.label
         rule.runOnUiThread { app.strata.launcher.ui.measureHome() }; val g = Ui.grid

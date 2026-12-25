@@ -1,5 +1,11 @@
 package app.strata.launcher.ui
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.ExperimentalFoundationApi
 import android.app.WallpaperManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -101,6 +107,7 @@ private sealed interface Vp { data object Today : Vp; data object Library : Vp; 
 /** What the pages show: the live drag preview when there is one. */
 val shown get() = Drag.preview ?: Core.layout
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Home(modifier: Modifier = Modifier) {
     val p = LocalPal.current
@@ -115,7 +122,8 @@ fun Home(modifier: Modifier = Modifier) {
         val scope = rememberCoroutineScope()
         val vp = { i: Int -> current[i.mod(current.size)] }
         SideEffect {
-            fun to(v: Vp) { val n = current.indexOf(v); if (n >= 0) scope.launch { val t = state.currentPage - state.currentPage.mod(current.size) + n; if (Prefs.reduce()) state.scrollToPage(t) else state.animateScrollToPage(t) } }
+            // The page may have been added a moment ago, so give the pager a chance to learn about it.
+            fun to(v: Vp) { scope.launch { val n = withTimeoutOrNull(1000) { snapshotFlow { current.indexOf(v) }.first { it >= 0 } } ?: return@launch; val t = state.currentPage - state.currentPage.mod(current.size) + n; if (Prefs.reduce()) state.scrollToPage(t) else state.animateScrollToPage(t) } }
             Ui.goTo = { to(Vp.Home(it)) }; Ui.goToday = { to(Vp.Today) }
         }
         LaunchedEffect(state) { snapshotFlow { vp(state.currentPage) }.collect { if (it is Vp.Home) Ui.homePage = it.i } }
@@ -127,13 +135,19 @@ fun Home(modifier: Modifier = Modifier) {
                 // Marks where the grid is, independent of which page is showing.
                 val mh = Prefs.marginH().dp; val mv = Prefs.marginV().dp
                 Spacer(Modifier.fillMaxSize().padding(mh, mv).onGloballyPositioned { gridAt = it })
-                HorizontalPager(state, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { i -> when (val v = vp(i)) { is Vp.Home -> if (loop) i else (pages.getOrNull(v.i)?.id ?: -i.toLong()); else -> "$i$v" } }, userScrollEnabled = !Drag.active) { i ->
-                    val off = { (state.currentPage - i) + state.currentPageOffsetFraction }
-                    Box(Modifier.fillMaxSize().zIndex(-abs(state.currentPage - i).toFloat()).transition(Prefs.transition(), off)) {
-                        when (val v = vp(i)) {
-                            Vp.Today -> TodayPage()
-                            Vp.Library -> Box(Modifier.fillMaxSize().padding(horizontal = mh)) { LibraryGrid(true) }
-                            is Vp.Home -> pages.getOrNull(v.i)?.let { HomePage(it, Modifier.fillMaxSize().padding(mh, mv)) }
+                // When something closes, Android may focus an item on a neighbouring page. That must not turn the page.
+                val scrolling = LocalBringIntoViewSpec.current
+                CompositionLocalProvider(LocalBringIntoViewSpec provides HoldStill) {
+                    HorizontalPager(state, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { i -> when (val v = vp(i)) { is Vp.Home -> if (loop) i else (pages.getOrNull(v.i)?.id ?: -i.toLong()); else -> "$i$v" } }, userScrollEnabled = !Drag.active) { i ->
+                        val off = { (state.currentPage - i) + state.currentPageOffsetFraction }
+                        Box(Modifier.fillMaxSize().zIndex(-abs(state.currentPage - i).toFloat()).transition(Prefs.transition(), off)) {
+                            CompositionLocalProvider(LocalBringIntoViewSpec provides scrolling) {
+                                when (val v = vp(i)) {
+                                    Vp.Today -> TodayPage()
+                                    Vp.Library -> Box(Modifier.fillMaxSize().padding(horizontal = mh)) { LibraryGrid(true) }
+                                    is Vp.Home -> pages.getOrNull(v.i)?.let { HomePage(it, Modifier.fillMaxSize().padding(mh, mv)) }
+                                }
+                            }
                         }
                     }
                 }
@@ -146,6 +160,8 @@ fun Home(modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+private val HoldStill = object : BringIntoViewSpec { override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = 0f }
 private var gridAt: LayoutCoordinates? = null
 private var dockAt: LayoutCoordinates? = null
 /** Read positions at the moment they are needed, so scaling the home screen never leaves them stale. */

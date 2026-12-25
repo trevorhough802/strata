@@ -1,5 +1,6 @@
 package app.strata.launcher.ui
 
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -86,7 +87,14 @@ fun StudioSheet(first: String?) {
             IconBtn(Icons.AutoMirrored.Rounded.Redo, "Redo", enabled = Core.canRedo) { Core.redo() }
             IconBtn(if (StudioState.tall) Icons.Rounded.UnfoldLess else Icons.Rounded.UnfoldMore, if (StudioState.tall) "Show home screen" else "Full height") { StudioState.tall = !StudioState.tall }
         }
-        if (!searching) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) { (listOf("Start") + Prefs.sections).forEach { s -> Chip(s, s == StudioState.section) { StudioState.section = s } } }
+        if (!searching) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
+            (listOf("Start") + Prefs.sections).forEach { s ->
+                // Sections can also be opened from search, so bring the current tab into view.
+                val seen = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+                if (s == StudioState.section) LaunchedEffect(Unit) { seen.bringIntoView() }
+                Box(Modifier.bringIntoViewRequester(seen)) { Chip(s, s == StudioState.section) { StudioState.section = s } }
+            }
+        }
         val q = StudioState.query
         val list = if (searching) (if (q.isBlank()) Prefs.all.filter { it.modified } else Prefs.all.map { it to maxOf(SearchEngine.score(q, it.title), SearchEngine.score(q, it.section) / 2, SearchEngine.score(q, it.desc) / 2) }.filter { it.second >= 200 }.sortedByDescending { it.second }.map { it.first })
         else Prefs.all.filter { it.section == StudioState.section && it.visible() }

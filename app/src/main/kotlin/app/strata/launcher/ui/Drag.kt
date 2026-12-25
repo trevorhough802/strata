@@ -47,6 +47,7 @@ object Drag {
     private var hover = ""
     private var hoverJob: Job? = null
     private var edgeJob: Job? = null
+    private var pending: (() -> Layout)? = null
     private var edge = 0
 
     fun arm(i: Item, bounds: Rect, f: From) {
@@ -122,13 +123,17 @@ object Drag {
     /** Apply a new hover target after a short dwell, so passing over things does not disturb them. */
     private fun settle(key: String, wait: Long, make: () -> Layout) {
         if (key == hover) return
-        hover = key; hoverJob?.cancel()
-        if (wait == 0L) preview = make() else hoverJob = Core.scope.launch { delay(wait); preview = make(); Ui.haptic() }
+        hover = key; hoverJob?.cancel(); pending = null
+        if (wait == 0L) { preview = make(); return }
+        pending = make
+        hoverJob = Core.scope.launch { delay(wait); pending = null; preview = make(); Ui.haptic() }
     }
 
     fun drop() {
         val i = item
         if (i == null || !active) { reset(); return }
+        // A quick drop still counts: apply the target the dwell was waiting on.
+        pending?.let { hoverJob?.cancel(); preview = it() }
         when {
             zone == Zone.REMOVE -> { if (from != From.DRAWER) { finish(base); Ui.toast("Removed", undo = true) } }
             zone == Zone.INFO -> Core.appIndex[i.app]?.let { appInfo(it) }
@@ -138,7 +143,7 @@ object Drag {
                 val name = Core.appIndex[i.app]?.cat?.takeIf { c -> c != "Other" && Core.appIndex[base.find(m)?.app]?.cat == c } ?: "Folder"
                 finish(base.map { d -> if (d.id == m) GridOps.merge(d, i, name, Core.newId()) else d })
             }
-            // Dropped before the dwell finished or where there was no room: leave things as they were.
+            // Dropped where there was no room: leave things as they were.
             preview?.find(i.id) != null -> finish(preview!!)
         }
         reset()
@@ -150,7 +155,7 @@ object Drag {
         Ui.haptic(true)
     }
     fun reset() {
-        hoverJob?.cancel(); edgeJob?.cancel(); edge = 0; hover = ""
+        hoverJob?.cancel(); edgeJob?.cancel(); pending = null; edge = 0; hover = ""
         item = null; active = false; merge = null; zone = null; preview = null
     }
 
