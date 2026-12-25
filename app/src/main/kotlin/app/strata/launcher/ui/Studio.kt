@@ -193,7 +193,7 @@ private fun StartSection() {
         } }
         need.forEach { (t, i, f) -> Line(t, icon = i, onClick = f) }
         Label("Rigs")
-        Txt("Complete starting points. Your icons stay where they are, and undo brings the old look back.", size = 12, color = p.dim)
+        Txt("Complete starting points. Your apps, folders and widgets are kept and refitted to the new grid. Undo brings the old look back.", size = 12, color = p.dim)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), Arrangement.spacedBy(10.dp)) { Rigs.all.forEach { r -> Column(Modifier.width(170.dp).height(104.dp).panel(color = p.raised, alpha = 1f).tap(r.name) { Core.applyPrefs(r.prefs); Ui.toast("${r.name} applied", undo = true) }.padding(14.dp)) { Txt(r.name, size = 16, weight = 650); Txt(r.desc, size = 12, color = p.dim, lines = 3) } } }
         Label("More")
         Line("Scenes", "Save whole setups and switch between them", Icons.Rounded.Layers, onClick = { Ui.open(Ui.Sheet.Scenes) })
