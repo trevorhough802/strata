@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # to publish the release
 
 # Only the newest push to a branch matters.
 concurrency:
@@ -20,10 +20,10 @@ jobs:
     timeout-minutes: 40
     env:
       STRATA_BUILD: ${{ github.run_number }}
-    outputs:
-      signed: ${{ steps.key.outputs.signed }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -62,33 +62,9 @@ jobs:
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/apksigner" verify --print-certs strata.apk | grep -q "$EXPECTED" || { echo "::error::SIGNING_KEY is not the key earlier releases were signed with."; exit 1; }
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: strata-apk
-          path: strata.apk
-          if-no-files-found: error
-
-      - name: Save test results
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-results
-          path: |
-            app/build/reports/tests
-            app/build/shots
-          if-no-files-found: ignore
-
-  publish:
-    needs: build
-    if: needs.build.outputs.signed == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: strata-apk
+      # Straight to a release: Actions artifacts count against the account's storage limit, release files do not.
       - name: Replace the latest build
+        if: steps.key.outputs.signed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

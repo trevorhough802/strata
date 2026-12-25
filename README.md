@@ -59,7 +59,7 @@ Every push to `main` and every pull request is tested and built by GitHub (`.git
 1. In the repository, open Settings, Secrets and variables, Actions, New repository secret.
 2. Name it `SIGNING_KEY` and paste the whole contents of the signing key text file (the keystore in base64).
 
-Without it, builds still run and the APK is attached to the run, but it has a throwaway signature and is not published. Never commit the key.
+Without it, every change is still tested and built, but nothing is published. Never commit the key.
 
 ## Where things are
 
