@@ -1,0 +1,175 @@
+package app.strata.launcher
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.os.Process
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import app.strata.launcher.ui.Drag
+import app.strata.launcher.ui.StrataTheme
+import app.strata.launcher.ui.StudioState
+import app.strata.launcher.ui.Ui
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule as JRule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Drives the real interface: taps, holds, drags and types, then checks what changed. Pictures land in build/shots. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w393dp-h852dp-420dpi")
+class UiTest {
+    @get:JRule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+    private val names = "Phone Messages Browser Mail Camera Calendar Maps Photos Music Notes Clock Weather Files Podcasts Bank Fitness Chess Reader Translate Terminal Recorder Wallet Transit Radio Sketch Settings".split(" ")
+    private val hues = listOf(0xFF2E7D5B, 0xFF2D6CDF, 0xFFE0592A, 0xFFB3324A, 0xFF3A3F47, 0xFFF2F2EE, 0xFF4C9F70, 0xFFE8B931, 0xFFC2417C, 0xFFF0C94A).map { it.toInt() }
+
+    @Before fun setUp() {
+        reset(); StudioState.tall = false; StudioState.section = "Start"; StudioState.query = ""
+        Core.apply(SaveFile())
+        val dir = Core.app.filesDir.apply { mkdirs() }
+        names.forEachIndexed { i, n ->
+            val b = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(hues[i % hues.size])
+            val light = IconRenderer.luma(hues[i % hues.size]) > .6f
+            val p = Paint(1).apply { color = if (light) 0xFF20262C.toInt() else -1; style = if (i % 3 == 0) Paint.Style.STROKE else Paint.Style.FILL; strokeWidth = 14f }
+            when (i % 4) { 0 -> c.drawCircle(96f, 96f, 42f, p); 1 -> c.drawRoundRect(54f, 60f, 138f, 126f, 18f, 18f, p); 2 -> c.drawPath(Shapes.path("Diamond", 96f).apply { offset(48f, 48f) }, p); else -> c.drawArc(50f, 50f, 142f, 142f, 30f, 240f, true, p) }
+            File(dir, "t$i.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        Core.show(names.mapIndexed { i, n -> AppInfo("p.$n/M#0", "p.$n", "M", Process.myUserHandle(), 0, n, Categories.of("p.$n", n, -1), i.toLong(), false, null) }.sortedBy { it.label })
+        // Robolectric's native layer must first decode on this thread, not on a worker.
+        android.graphics.BitmapFactory.decodeFile(File(dir, "t0.png").path)
+        val metas = names.withIndex().associate { (i, n) -> "p.$n/M#0" to AppMeta(icon = "file:t$i.png") }
+        Core.apply(Core.saveFile().copy(meta = metas))
+        // Icons here stand in for icon pack art, so let shapes and styles act on them.
+        Prefs.maskPack.set(true)
+        // A plausible history, so suggestions have something to go on.
+        val hours = List(24) { 1 }
+        Core.apply(Core.saveFile().copy(usage = names.withIndex().associate { (i, n) -> "p.$n/M#0" to Usage(30 - i, System.currentTimeMillis(), hours) }))
+    }
+    @After fun tearDown() = reset()
+    private fun reset() { Ui.closeAll(); Ui.toastText = null; Ui.menu = null; Drag.reset(); kotlinx.coroutines.runBlocking { Ui.drawer.snapTo(0f) } }
+
+    private fun key(n: String) = "p.$n/M#0"
+    private fun show() = rule.setContent { StrataTheme { Root() } }
+    private fun start(rig: String = "Strata") {
+        show(); rule.runOnUiThread {
+            val mask = Prefs.maskPack(); Core.finishOnboarding(Rigs.all.first { it.name == rig }); Prefs.maskPack.set(mask); Ui.grant = null
+            val dock = listOf("Phone", "Messages", "Browser", "Mail", "Camera").take(Prefs.dockCount())
+            // No default apps resolve on the test device, so give the dock its usual occupants.
+            val home = Core.layout.pages[0].items.filter { i -> dock.none { key(it) == i.app } }
+            Core.commit(Core.layout.copy(pages = listOf(Core.layout.pages[0].copy(items = home)), dock = listOf(Page(5, dock.mapIndexed { x, n -> Item(900L + x, Kind.APP, x, 0, app = key(n)) }))))
+        }
+        settle()
+    }
+    private fun settle() { repeat(6) { rule.mainClock.advanceTimeBy(200); rule.waitForIdle(); Thread.sleep(40) } }
+    private fun shot(n: String) {
+        rule.runOnUiThread { Ui.wallLight = !Ui.dark }
+        settle()
+        rule.runOnUiThread { rule.activity.window.setBackgroundDrawable(null) }; val v = rule.activity.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread {
+            val pal = app.strata.launcher.ui.Minerals.pal(Prefs.palette(), Ui.dark, Prefs.black(), Prefs.accent())
+            fun c(x: androidx.compose.ui.graphics.Color) = android.graphics.Color.argb((x.alpha * 255).toInt(), (x.red * 255).toInt(), (x.green * 255).toInt(), (x.blue * 255).toInt())
+            val c = Canvas(b); c.drawBitmap(Contours.render(v.width / 2, v.height / 2, "Contours", 11, c(pal.bg), c(pal.accent), 55, 45), null, android.graphics.Rect(0, 0, v.width, v.height), Paint(2)); v.draw(c)
+        }
+        File("build/shots").mkdirs(); File("build/shots/$n.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    /** Neighbouring pages are composed too, so take the copy that is on screen. */
+    private fun centre(s: String): Offset = rule.onAllNodes(hasContentDescription(s)).fetchSemanticsNodes().map { it.boundsInRoot }.first { it.width > 0 && it.center.x > 0 && it.center.x < Ui.root.width }.center
+    private fun drag(from: Offset, to: Offset, hold: Long = 500) {
+        rule.onRoot().performTouchInput { down(from); advanceEventTime(700); move() }
+        settle()
+        rule.onRoot().performTouchInput { for (i in 1..12) { moveTo(from + (to - from) * (i / 12f)); advanceEventTime(30) } }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(hold, java.util.concurrent.TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(hold); settle()
+        rule.onRoot().performTouchInput { up() }; settle()
+    }
+    private fun homeItem(n: String) = Core.layout.pages.flatMap { it.items }.firstOrNull { it.app == key(n) }
+
+    @Test fun firstRun() { show(); settle(); shot("01-onboarding"); rule.onNodeWithText("Start with Strata").performClick(); settle(); assertTrue(Core.onboarded); assertTrue(Core.layout.pages[0].items.isNotEmpty()); rule.runOnUiThread { Ui.grant = null } }
+
+    @Test fun homeAndDrawer() {
+        start(); shot("02-home")
+        rule.onRoot().performTouchInput { swipeUp(startY = height * .7f, endY = height * .15f, durationMillis = 250) }; settle()
+        assertEquals(1f, Ui.drawer.value, .01f); shot("03-drawer")
+        rule.onNode(hasSetTextAction()).performTextInput("mu"); settle(); shot("03b-drawer-search"); assertTrue(rule.onAllNodesWithText("Music").fetchSemanticsNodes().isNotEmpty()); assertTrue(rule.onAllNodesWithText("Chess").fetchSemanticsNodes().isEmpty())
+        rule.runOnUiThread { assertTrue(Ui.back()) }; settle(); assertEquals(0f, Ui.drawer.value, .01f)
+    }
+
+    @Test fun dragOntoAppMakesFolderAndUndoRestores() {
+        start(); val a = Core.layout.pages[0].items.filter { it.kind == Kind.APP }; val (x, y) = a[0] to a[1]
+        val before = Core.layout
+        drag(centre(Core.appIndex[x.app]!!.label), centre(Core.appIndex[y.app]!!.label))
+        val f = Core.layout.pages[0].items.firstOrNull { it.kind == Kind.FOLDER && it.smart.isEmpty() }
+        assertNotNull("no folder made", f); assertEquals(setOf(x.app, y.app), f!!.apps.toSet())
+        rule.runOnUiThread { Core.undo() }; settle(); assertEquals(before, Core.layout)
+    }
+
+    @Test fun dragMovesRemovesAndDocks() {
+        start(); val i = Core.layout.pages[0].items.first { it.kind == Kind.APP }; val n = Core.appIndex[i.app]!!.label
+        rule.runOnUiThread { app.strata.launcher.ui.measureHome() }; val g = Ui.grid
+        val empty = GridOps.firstFree(Core.layout.pages[0].items, 1, 1, 5, 7)!!
+        drag(centre(n), Offset(g.left + (empty.first + .5f) * Ui.cellW, g.top + (empty.second + .5f) * Ui.cellH))
+        assertEquals(empty, homeItem(n)!!.let { it.x to it.y })
+        val m = Core.layout.pages[0].items.first { it.kind == Kind.APP && it.id != i.id }.let { Core.appIndex[it.app]!!.label }
+        rule.runOnUiThread { Core.remove(Core.layout.dock[0].items.last().id) }; settle()
+        drag(centre(n), Offset(Ui.dockRect.right - 12, Ui.dockRect.center.y)); assertTrue("not docked", Core.layout.dock[0].items.any { it.app == key(n) }); assertEquals(null, homeItem(n))
+        drag(centre(m), Offset(60f, 90f)); assertEquals("not removed", null, homeItem(m))
+    }
+
+    @Test fun holdShowsMenu() {
+        start(); val n = Core.layout.pages[0].items.first { it.kind == Kind.APP }.let { Core.appIndex[it.app]!!.label }; val at = centre(n)
+        rule.onRoot().performTouchInput { down(at); advanceEventTime(700); move(); up() }; settle(); shot("04-menu")
+        assertNotNull(Ui.menu); rule.onNodeWithText("Remove from home").performClick(); settle(); assertEquals(null, homeItem(n)); assertEquals(null, Ui.menu)
+    }
+
+    @Test fun searchCalculatesAndFinds() {
+        start(); rule.runOnUiThread { Ui.openSearch() }; settle(); shot("05-search-empty")
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("18% of 240"); settle(); rule.onNodeWithText("43.2").assertExists()
+        rule.runOnUiThread { Ui.search = false }; settle(); rule.runOnUiThread { Ui.openSearch("ca") }; settle(); shot("06-search"); assertTrue(rule.onAllNodesWithText("Camera").fetchSemanticsNodes().isNotEmpty())
+        rule.runOnUiThread { Ui.search = false; Ui.perform("palette") }; settle(); shot("07-palette")
+    }
+
+    @Test fun studioChangesHomeLive() {
+        start(); rule.runOnUiThread { Ui.open(Ui.Sheet.Studio("Icons")) }; settle(); rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).let { l -> l[l.fetchSemanticsNodes().lastIndex] }.performScrollToNode(hasText("Wireframe")); rule.onNodeWithText("Wireframe").performClick(); settle(); assertEquals("Wireframe", Prefs.iconStyle()); shot("08-studio")
+        Prefs.sections.forEach { s -> rule.runOnUiThread { StudioState.section = s; StudioState.tall = true }; settle(); shot("studio-" + s.lowercase().replace(' ', '-')) }
+        rule.runOnUiThread { StudioState.section = "Start" }; shot("studio-start")
+        rule.runOnUiThread { Ui.closeAll(); Prefs.cols.set(3) }; settle(); val l = Core.layout.pages.flatMap { it.items }; assertTrue(l.all { it.x + it.w <= 3 }); 
+    }
+
+    @Test fun editFolderPagesAndSheets() {
+        start(); rule.runOnUiThread { Ui.perform("edit") }; settle(); shot("09-edit"); rule.runOnUiThread { Ui.editing = false; Ui.overview = true }; settle(); shot("10-overview")
+        rule.runOnUiThread { Ui.overview = false; val f = Item(Core.newId(), Kind.FOLDER, apps = names.take(9).map(::key), title = "Tools"); Core.add(f); Ui.folder = f.id }; settle(); shot("11-folder")
+        rule.runOnUiThread { Ui.folder = null; Ui.goToday() }; settle(); settle(); shot("12-today")
+        val sheets = mapOf("13-widgets" to Ui.Sheet.Widgets, "14-wallpaper" to Ui.Sheet.Wallpaper, "15-control" to Ui.Sheet.Control, "16-scenes" to Ui.Sheet.Scenes, "17-rules" to Ui.Sheet.Rules, "18-app" to Ui.Sheet.EditApp(key("Music")))
+        rule.runOnUiThread { Core.saveScene("Work"); Core.saveScene("Evening"); Core.saveRules(listOf(Rule(1, "time", "22:00", act = Act("scene", Core.activeScene)))) }
+        sheets.forEach { (n, s) -> rule.runOnUiThread { Ui.sheets.clear(); Ui.open(s) }; settle(); shot(n) }
+        rule.runOnUiThread { Ui.sheets.clear(); Ui.pause = Ui.Pause(Core.appIndex[key("Music")]!!, 5, null) }; settle(); shot("19-pause")
+    }
+
+    @Test fun rigsRender() {
+        start(); Rigs.all.drop(1).forEach { r -> rule.runOnUiThread { Core.finishOnboarding(r); Prefs.maskPack.set(true); if (Prefs.dock()) Core.commit(Core.layout.copy(dock = listOf(Page(5, listOf("Phone", "Messages", "Browser", "Mail").mapIndexed { x, n -> Item(900L + x, Kind.APP, x, 0, app = key(n)) })))) }; settle(); shot("rig-" + r.name.lowercase()) }
+        rule.runOnUiThread { Core.applyPrefs(mapOf("theme.mode" to "Light", "theme.palette" to "Cinnabar", "icons.maskPack" to "true")); Ui.openDrawer() }; settle(); shot("20-light-drawer")
+        listOf("List", "Library", "Words", "Pages").forEach { s -> rule.runOnUiThread { Prefs.drawerStyle.set(s) }; settle(); shot("drawer-" + s.lowercase()) }
+        Prefs.transition.options.forEach { t -> rule.runOnUiThread { Prefs.transition.set(t) }; settle() }
+    }
+}
