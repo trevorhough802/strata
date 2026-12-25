@@ -5,6 +5,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// GitHub supplies these; a build on your own computer falls back to version 1 and its local debug key.
+val build = providers.environmentVariable("STRATA_BUILD").orNull?.toInt()
+val keyFile = providers.environmentVariable("STRATA_KEYSTORE").orNull
+
 android {
     namespace = "app.strata.launcher"
     compileSdk = 36
@@ -12,15 +16,17 @@ android {
         applicationId = "app.strata.launcher"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        // 1 is the hand-made 1.0.0 release, so automatic builds always install over it.
+        versionCode = 1 + (build ?: 0)
+        versionName = "1.0.${build ?: 0}"
     }
+    if (keyFile != null) signingConfigs.getByName("debug").storeFile = file(keyFile)
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so it can be sideloaded; replace before publishing to a store.
+            // Signed with a debug-type key so it can be sideloaded; replace before publishing to a store.
             signingConfig = signingConfigs.getByName("debug")
         }
     }

@@ -24,7 +24,7 @@ An Android home screen for people who want to control all of it. Android 8.0 and
 
 ## Install
 
-Copy `app-release.apk` to the phone, open it, and allow installs from that source. Then press Home and choose Strata.
+Download the APK from [Releases](../../releases) on the phone, open it, and allow installs from that source. Then press Home and choose Strata.
 
 The APK is signed with a **debug key**, which is fine for your own phone and not for the Play Store. Create a release key before distributing it, and keep that key: updates must be signed with the same one.
 
@@ -51,6 +51,15 @@ Needs JDK 17+ and the Android SDK (platform 36).
 ./gradlew :app:assembleRelease        # app/build/outputs/apk/release/
 ./gradlew :app:testDebugUnitTest      # logic and interface tests, pictures in app/build/shots
 ```
+
+### Automatic builds
+
+Every push to `main` and every pull request is tested and built by GitHub (`.github/workflows/build.yml`). Each push to `main` also replaces the **Latest build** release, once the signing key is set up:
+
+1. In the repository, open Settings, Secrets and variables, Actions, New repository secret.
+2. Name it `SIGNING_KEY` and paste the whole contents of the signing key text file (the keystore in base64).
+
+Without it, builds still run and the APK is attached to the run, but it has a throwaway signature and is not published. Never commit the key.
 
 ## Where things are
 
