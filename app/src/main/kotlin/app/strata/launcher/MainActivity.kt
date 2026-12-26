@@ -116,7 +116,9 @@ class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); Hosted.start() }
     override fun onStop() { super.onStop(); Hosted.stop(); Core.flush(); if (Ui.sheets.none { it is Ui.Sheet.EditApp || it is Ui.Sheet.EditItem || it is Ui.Sheet.Studio || it is Ui.Sheet.Widgets }) Ui.hiddenUnlocked = false }
     override fun onResume() { super.onResume(); Ui.activity = this; Ui.homeResumed++ }
-    private val wallListener by lazy { WallpaperManager.OnColorsChangedListener { c, which -> if (which and WallpaperManager.FLAG_SYSTEM != 0) readWallpaper(c) } }
+    @get:androidx.annotation.RequiresApi(27)
+    private val wallListener by lazy { WallpaperManager.OnColorsChangedListener { c, which -> if (Build.VERSION.SDK_INT >= 27 && which and WallpaperManager.FLAG_SYSTEM != 0) readWallpaper(c) } }
+    @androidx.annotation.RequiresApi(27)
     private fun readWallpaper(c: android.app.WallpaperColors?) { if (c != null) Ui.wallLight = c.primaryColor.luminance() > .5f }
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 27) WallpaperManager.getInstance(this).removeOnColorsChangedListener(wallListener)
@@ -136,12 +138,13 @@ class MainActivity : ComponentActivity() {
         val km = getSystemService(android.app.KeyguardManager::class.java)
         if (!km.isDeviceSecure) { Ui.toast("Set a screen lock on this phone to protect this"); then(); return }
         if (Build.VERSION.SDK_INT < 29) { onAuth = then; auth.launch(@Suppress("DEPRECATION") km.createConfirmDeviceCredentialIntent(why, null)); return }
-        BiometricPrompt.Builder(this).setTitle(why).apply {
+        // If the prompt cannot be shown the app stays locked.
+        runCatching { BiometricPrompt.Builder(this).setTitle(why).apply {
             if (Build.VERSION.SDK_INT >= 30) setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK or android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
             else @Suppress("DEPRECATION") setDeviceCredentialAllowed(true)
         }.build().authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) = then()
-        })
+        }) }.onFailure { Ui.toast("Could not ask for your screen lock") }
     }
     private var onAuth: () -> Unit = {}
     private val auth = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == RESULT_OK) onAuth() }
@@ -214,7 +217,7 @@ private fun Backdrop12(amount: () -> Float) {
 
 @Composable
 private fun WindowState() {
-    val c = LocalContext.current as? android.app.Activity ?: return
+    val c = androidx.activity.compose.LocalActivity.current ?: return
     val view = LocalView.current
     val light = !LocalPal.current.dark && (Ui.drawer.value > .6f || Ui.search)
     SideEffect {

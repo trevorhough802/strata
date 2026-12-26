@@ -95,7 +95,7 @@ object Hosted {
         val id = item.widgetId
         // An id from another phone may belong to a different widget here, so check it is the right one.
         val info = androidx.compose.runtime.remember(id, Core.apps) { manager.getAppWidgetInfo(id)?.takeIf { item.provider.isEmpty() || it.provider.flattenToString() == item.provider } }
-        if (info == null) return Box(modifier.itemTouch("Widget to set up", { if (item.provider.isEmpty()) Ui.toast("This widget's app is gone") else Ui.activity?.let { revive(it, item) } }, onLong).panel()) { Empty(if (item.provider.isEmpty()) "This widget's app is gone" else "Tap to set this widget up again") }
+        if (info == null) return Box(modifier.itemTouch("Widget to set up", { if (item.provider.isEmpty()) onLong() else Ui.activity?.let { revive(it, item) } }, onLong).panel()) { Empty(if (item.provider.isEmpty()) "This widget is no longer connected. Hold to remove it, then add it again" else "Tap to set this widget up again") }
         key(id) {
             AndroidView(
                 { c -> (host.createView(c.applicationContext, id, info) as HoldView).apply { setPadding(0, 0, 0, 0) } },
