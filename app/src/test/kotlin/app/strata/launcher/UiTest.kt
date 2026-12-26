@@ -217,6 +217,13 @@ class UiTest {
         assertTrue("swipe did nothing", Ui.search || Ui.sheets.isNotEmpty())
     }
 
+    @Test fun quickFlickOpensDrawerEvenWhenFramesRunLate() {
+        start(); rule.runOnUiThread { Prefs.gUp.set(Act("drawer")) }; settle()
+        // Two sightings of the finger, far apart in time, delivered in one go.
+        rule.onRoot().performTouchInput { down(Offset(20f, height * .7f)); updatePointerTo(0, Offset(20f, height * .5f)); advanceEventTime(120); move(); advanceEventTime(60); up() }; settle()
+        assertEquals(1f, Ui.drawer.value)
+    }
+
     @Test fun typingAtHomeKeepsEveryLetterInOrder() {
         start(); rule.runOnUiThread { "to".forEach { assertTrue(Ui.typed(it.code)) } }; settle()
         rule.onNode(hasSetTextAction()).performTextInput("day"); settle()

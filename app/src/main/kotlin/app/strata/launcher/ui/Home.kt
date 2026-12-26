@@ -347,7 +347,7 @@ fun Modifier.homeSwipes(run: (Act) -> Unit): Modifier = pointerInput(Unit) {
         val first = awaitFirstDown(requireUnconsumed = false)
         if (Ui.busy || Ui.editing) return@awaitEachGesture
         val v = VelocityTracker(); v.addPosition(first.uptimeMillis, first.position)
-        var act: Act? = null; var follow = false; var fired = false
+        var act: Act? = null; var follow = false; var fired = false; var reach = 0f; var pace = 0f
         while (true) {
             val e = awaitPointerEvent()
             val c = e.changes.firstOrNull { it.id == first.id } ?: break
@@ -362,11 +362,19 @@ fun Modifier.homeSwipes(run: (Act) -> Unit): Modifier = pointerInput(Unit) {
                 follow = act.id == "drawer" && d.y < 0
             }
             c.consume()
-            if (follow) Ui.scope.launch { Ui.drawer.snapTo((-d.y * Prefs.gSens.f / (size.height * .62f)).coerceIn(0f, 1f)) }
+            if (follow) {
+                val to = (-d.y * Prefs.gSens.f / (size.height * .62f)).coerceIn(0f, 1f)
+                reach = to; pace = d.y * 1000f / (c.uptimeMillis - first.uptimeMillis).coerceAtLeast(1)
+                Ui.scope.launch { Ui.drawer.snapTo(to) }
+            }
             else if (!fired && abs(d.y) > 56.dp.toPx() / Prefs.gSens.f) { fired = true; Ui.haptic(); run(act) }
             if (!c.pressed) break
         }
-        if (follow) { val vy = v.calculateVelocity().y; if (vy < -600 || (Ui.drawer.value > .4f && vy < 600)) Ui.openDrawer() else Ui.closeDrawer() }
+        if (follow) {
+            // Judge by the finger, not the drawer: when frames run late the drawer has not caught up, and sparse points read as no speed at all.
+            val vy = v.calculateVelocity().y.let { if (abs(it) < 1f) pace else it }
+            if (vy < -600 || (reach > .4f && vy < 600)) Ui.openDrawer() else Ui.closeDrawer()
+        }
     }
 }
 
