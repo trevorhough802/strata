@@ -64,9 +64,9 @@ object Minerals {
         "Sandstone" to M(0xFF221D18, 0xFFE2A869, 0xFFF3EEE7, 0xFF8D5614),
         "Basalt" to M(0xFF161616, 0xFFECECEC, 0xFFF2F2F2, 0xFF1C1C1C),
     )
-    fun pal(name: String, dark: Boolean, black: Boolean, accent: Int, wall: Pair<Color, Color>? = null): Pal {
+    fun pal(name: String, dark: Boolean, black: Boolean, accent: Int, wall: Pair<Color, Color>? = null, own: Int = 0): Pal {
         val m = table[name] ?: table.getValue("Sulphur")
-        val ground = if (dark && black) Color.Black else wall?.first ?: Color(if (dark) m.dg else m.lg)
+        val ground = if (dark && black) Color.Black else if (own != 0) tame(Color(own), dark) else wall?.first ?: Color(if (dark) m.dg else m.lg)
         val acc = if (accent != 0) Color(accent) else wall?.second ?: Color(if (dark) m.da else m.la)
         val ink = lerp(if (dark) Color.White else Color(0xFF101214), ground, .06f)
         return Pal(
@@ -75,6 +75,14 @@ object Minerals {
             if (acc.luminance() > .4f) Color(0xFF14171A) else Color.White,
         )
     }
+}
+
+/** Any colour can be the background: it keeps its hue but is pulled dark or light enough for text to read. */
+internal fun tame(c: Color, dark: Boolean): Color {
+    val to = if (dark) Color.Black else Color.White
+    var k = 0f
+    while (k < 1f && lerp(c, to, k).luminance().let { if (dark) it > .045f else it < .72f }) k += .04f
+    return lerp(c, to, k.coerceAtMost(1f)).copy(alpha = 1f)
 }
 
 object Motion {
@@ -109,7 +117,7 @@ fun StrataTheme(content: @Composable () -> Unit) {
     }
     val wall = if (Prefs.palette eq "Wallpaper" && Build.VERSION.SDK_INT >= 31)
         Color(ctx.getColor(if (dark) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50)) to Color(ctx.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)) else null
-    val pal = Minerals.pal(Prefs.palette(), dark, Prefs.black(), Prefs.accent(), wall)
+    val pal = Minerals.pal(Prefs.palette(), dark, Prefs.black(), Prefs.accent(), wall, Prefs.ground())
     SideEffect { Ui.dark = dark }
     val style = Prefs.iconStyle()
     val spec = IconSpec(

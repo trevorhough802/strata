@@ -67,7 +67,7 @@ object Contours {
                         IconRenderer.mix(IconRenderer.mix(far, near, steps * .75f), ink, line)
                     }
                 }
-            }.apply { start() }
+            }.apply { priority = Thread.MIN_PRIORITY; start() }
         }.forEach { it.join() }
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }

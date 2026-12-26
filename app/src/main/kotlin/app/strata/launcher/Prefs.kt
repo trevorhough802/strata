@@ -82,6 +82,7 @@ object Prefs {
     init { section("Theme"); group("Colour") }
     val palette = choice("theme.palette", "Sulphur", listOf("Sulphur", "Malachite", "Cinnabar", "Azurite", "Amethyst", "Rhodonite", "Verdigris", "Sandstone", "Basalt", "Wallpaper"), "Mineral", "Wallpaper follows Material You on Android 12+")
     val mode = choice("theme.mode", "Dark", listOf("System", "Dark", "Light", "By time"), "Mode", "By time is light from 7:00 to 19:00")
+    val ground = color("theme.ground", "Background", "Your own base colour, blended to suit light or dark")
     val black = bool("theme.black", false, "Pure black", "Turns pixels off on OLED screens")
     val accent = color("theme.accent", "Accent override")
     val surfaceAlpha = int("theme.surface", 88, 20..100, "%", "Panel opacity", "Dock, folders, menus and sheets")
@@ -147,6 +148,7 @@ object Prefs {
     val indicator = choice("home.indicator", "Dots", listOf("Dots", "Line", "Numerals", "Bars", "None"), "Page indicator")
     val defaultPage = int("home.default", 1, 1..12, "", "Main page", "Where the home button goes")
     init { group("Screen") }
+    val strip = choice("home.strip", "None", listOf("None", "Left", "Right"), "Letter strip", "Slide along the letters at the edge to reach any app with one thumb")
     val hideStatus = bool("home.hideStatus", false, "Hide status bar")
     val hideNav = bool("home.hideNav", false, "Hide navigation bar")
     val dim = int("home.dim", 0, 0..90, "%", "Dim wallpaper")
@@ -229,6 +231,9 @@ object Prefs {
     val gSpread = act("g.spread", Act("palette"), "Spread apart")
     val gCw = act("g.cw", Act("studio"), "Rotate clockwise")
     val gCcw = act("g.ccw", Act("undo"), "Rotate anticlockwise")
+    val gTap2 = act("g.tap2", Act("pie"), "Tap with two fingers")
+    init { group("Radial menu") }
+    val pie = listOf("drawer", "search", "torch", "control", "scenes", "wallpaper_new", "surprise", "studio").mapIndexed { i, a -> act("pie.${i + 1}", Act(a), "Position ${i + 1}", if (i == 0) "At the top, then clockwise. Set one to “Do nothing” to leave it out" else "") }
     init { group("Edges and corners") }
     val gLeftDown = act("g.leftDown", Act("notifications"), "Swipe down on left side")
     val gRightDown = act("g.rightDown", Act("control"), "Swipe down on right side")

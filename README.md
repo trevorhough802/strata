@@ -4,23 +4,23 @@ An Android home screen for people who want to control all of it. Android 8.0 and
 
 ## What it does
 
-**Home.** Free grid with live drag preview, folders, smart folders that fill themselves, widget stacks, multi-select, page overview, ten page transitions, optional looping, multi-page dock, Today page and app library page. Every layout change can be undone and redone.
+**Home.** Free grid with live drag preview, folders, smart folders that fill themselves, widget stacks, multi-select, page overview, ten page transitions, optional looping, multi-page dock, Today page and app library page. Every layout change can be undone and redone. An optional **letter strip** on either edge reaches any app with one thumb.
 
 **Icons.** 15 shapes and nine styles (original, themed, glass, duotone, wireframe, text only and more) applied to any app, with icon pack support, per-app icons and names. Clock and calendar icons show the real time and date in every style.
 
 **App drawer.** Grid, list, pages, library or words. Tags, categories, hidden apps, fast scroll.
 
-**Search.** Apps, shortcuts, contacts, launcher actions, launcher settings, Android settings, calculator, unit conversion and web prefixes, all from one field. Typed commands act at once: `timer 10`, `alarm 7:30`, `focus 25`, `todo buy milk`, `note …`, `days until 25 dec`, `roll 2d6`.
+**Search.** Apps, shortcuts, contacts, launcher actions, launcher settings, Android settings, calculator, unit conversion and web prefixes, all from one field. Typed commands act at once: `timer 10`, `alarm 7:30`, `focus 25`, `todo buy milk`, `note …`, `days until 25 dec`, `roll 2d6`, `uninstall maps`, `hide`, `lock`, `edit` or `info` plus an app, and `call alex`.
 
-**Gestures.** One- and two-finger swipes, pinch, spread, rotate, double tap, and gestures on individual icons. Each can run any launcher action. **Macros** run several in order, with waits. **Drawn gestures** run anything from a letter or shape you draw.
+**Gestures.** One- and two-finger swipes, pinch, spread, rotate, double tap, and gestures on individual icons. Each can run any of over 60 launcher actions. The **radial menu** puts eight of them around your finger. **Macros** run several in order, with waits. **Drawn gestures** run anything from a letter or shape you draw.
 
-**Widgets.** Any Android widget, plus 20 built in, among them a checklist, habit tracker, world clock, focus timer and notification list. The Template widget has its own small formula language for live text and gauges.
+**Widgets.** Any Android widget, plus 26 built in, among them a checklist, habit tracker, world clock, people, counter, stopwatch, moon phase and notification list. The Template widget has its own small formula language for live text and gauges.
 
-**Scenes and automation.** A scene is a whole home screen. Switch by gesture, or on time, unlock, charger, battery level, battery saver or headphones.
+**Scenes and automation.** A scene is a whole home screen. Switch by gesture, or on time, unlock, charger, battery level, battery saver, headphones, Wi-Fi or opening an app. Any trigger can be limited to certain days and hours, and rules can also draw a new wallpaper.
 
-**Focus and privacy.** Lock an app behind your screen lock, hide it, or add a pause before it opens. Focus sessions hold back the apps you call distracting, and daily limits ask before you go past them. All of this applies to apps opened from Strata, not from elsewhere in Android.
+**Focus and privacy.** Lock an app behind your screen lock, hide it, or add a pause before it opens. Focus sessions hold back the apps you call distracting, and daily limits ask before you go past them. All of this applies to apps opened from Strata, not from elsewhere in Android. **Clean up** lists apps you installed and stopped using.
 
-**Studio.** 121 settings, searchable and previewed live, six complete starting looks, theme codes you can paste to share, and backup to a file. **Time machine** keeps a copy for each of the last days you changed something, so you can go back.
+**Studio.** 132 settings, searchable and previewed live, six complete starting looks, saved looks of your own, a random look generator, theme codes you can paste to share, and backup to a file. **Time machine** keeps a copy for each of the last days you changed something, so you can go back.
 
 ## Install
 
@@ -37,8 +37,10 @@ Asked for only when you use the feature that needs it.
 | See installed apps | Listing apps. Required for a launcher |
 | Notification access | Badges and the now-playing widget |
 | Accessibility service | Lock screen, recents and similar system buttons. It does not read the screen |
-| Contacts, calendar | Contact search, agenda widget |
-| Usage access | Screen time and daily limits |
+| Contacts, calendar | Contact search, agenda widget. The People widget needs neither |
+| Network state | Wi-Fi automation. It says whether there is Wi-Fi and does not allow internet access |
+| Screen lock and fingerprint | Opening locked apps |
+| Usage access | Screen time, daily limits and Clean up |
 | Modify system settings | Brightness and rotation in the control panel |
 
 There is no internet permission, so the launcher itself cannot send anything off the phone. Web searches open in your browser.

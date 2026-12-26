@@ -67,6 +67,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var onPerson: (String, String) -> Unit = { _, _ -> }
+    /** Android's own picker hands over just the chosen number, so this needs no contacts permission. */
+    private val person = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val u = r.data?.data ?: return@registerForActivityResult
+        runCatching { contentResolver.query(u, arrayOf("display_name", "data1"), null, null, null)!!.use { q -> q.moveToFirst(); onPerson(q.getString(0).orEmpty(), q.getString(1)) } }.onFailure { Ui.toast("Could not read that contact") }
+    }
+    fun pickPerson(f: (String, String) -> Unit) {
+        onPerson = f
+        runCatching { person.launch(android.content.Intent(android.content.Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) }.onFailure { Ui.toast("No contacts app found") }
+    }
+
     /** Copy a picked image into private storage, scaled down to something sensible. */
     private fun importImage(u: android.net.Uri): String {
         val bytes = contentResolver.openInputStream(u)!!.use { it.readBytes() }
@@ -168,7 +179,7 @@ fun Root() {
     val lift by animateFloatAsState(if (live) 0f else if (Ui.editing) .46f else .5f, Motion.move(), label = "lift")
     val modal = Ui.search || Ui.overview || Ui.folder != null || Ui.menu != null || Ui.pause != null || (sheet != null && !live)
     val haze by animateFloatAsState(if (modal) 1f else 0f, Motion.fade(), label = "haze")
-    val covered by remember { derivedStateOf { Ui.drawer.value > .99f || Ui.search || Ui.folder != null || Ui.menu != null || Ui.overview || Ui.pause != null || Ui.pad != null || (Ui.sheets.isNotEmpty() && Ui.sheets.last() !is Ui.Sheet.Studio) } }
+    val covered by remember { derivedStateOf { Ui.drawer.value > .99f || Ui.search || Ui.folder != null || Ui.menu != null || Ui.overview || Ui.pause != null || Ui.pad != null || Ui.pie != null || Ui.letter != null || (Ui.sheets.isNotEmpty() && Ui.sheets.last() !is Ui.Sheet.Studio) } }
     Backdrop12 { maxOf(haze, if (Ui.drawer.value > 0) Ui.drawer.value else 0f) }
 
     Box(Modifier.fillMaxSize().onSizeChanged { Ui.root = Rect(Offset.Zero, Size(it.width.toFloat(), it.height.toFloat())) }.rootTouch { Actions.run(it, c) }) {
@@ -188,6 +199,7 @@ fun Root() {
                 .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier),
         ) { Home() }
         LivePill()
+        if (Prefs.strip() != "None" && !modal && !live && !Ui.editing) LetterStrip()
         if (Ui.overview) Overview()
         Box(Modifier.fillMaxSize().graphicsLayer { val d = Ui.drawer.value; translationY = (1 - d) * size.height * .3f; alpha = (d * 1.6f).coerceIn(0f, 1f) }) { Drawer() }
         Ui.folder?.let { FolderView(it) }
@@ -197,6 +209,7 @@ fun Root() {
         Ui.menu?.let { MenuView(it) }
         SheetHost()
         Ui.pad?.let { app.strata.launcher.ui.Pad(it) }
+        Ui.pie?.let { PieMenu(it) }
         DragLayer()
         Ui.pause?.let { PauseView(it) }
         Ui.grant?.let { GrantView(it) }

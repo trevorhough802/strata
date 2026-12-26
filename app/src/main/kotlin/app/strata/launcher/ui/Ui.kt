@@ -34,6 +34,8 @@ object Ui {
         data object Drawings : Sheet
         data object Focus : Sheet
         data object Backups : Sheet
+        data object Looks : Sheet
+        data object Cleanup : Sheet
         data object Hidden : Sheet
         data class EditApp(val key: String) : Sheet
         data class EditItem(val id: Long) : Sheet
@@ -73,6 +75,10 @@ object Ui {
     var resize by mutableStateOf<Long?>(null)
     /** The gesture pad. Holds what to do with the next line drawn. */
     var pad by mutableStateOf<((List<Float>) -> Unit)?>(null)
+    /** Centre of the open radial menu. */
+    var pie by mutableStateOf<Offset?>(null)
+    /** Letter chosen on the edge strip, whose apps are showing. */
+    var letter by mutableStateOf<Char?>(null)
     var pause by mutableStateOf<Pause?>(null)
     var grant by mutableStateOf<Grant?>(null)
     var hiddenUnlocked by mutableStateOf(false)
@@ -109,13 +115,15 @@ object Ui {
         else -> false
     }
 
-    val busy get() = drawer.value > 0f || search || folder != null || sheets.isNotEmpty() || menu != null || resize != null || overview || pad != null
+    val busy get() = drawer.value > 0f || search || folder != null || sheets.isNotEmpty() || menu != null || resize != null || overview || pad != null || pie != null || letter != null
 
     /** Closes the topmost thing. False when there was nothing to close. */
     fun back(): Boolean {
         when {
             pause != null -> pause = null
             pad != null -> pad = null
+            pie != null -> pie = null
+            letter != null -> letter = null
             grant != null -> grant = null
             menu != null -> menu = null
             resize != null -> resize = null
@@ -131,12 +139,12 @@ object Ui {
         return true
     }
     fun closeAll() {
-        menu = null; resize = null; sheets.clear(); search = false; folder = null; overview = false; editing = false; selected.clear(); pause = null; pad = null; grant = null
+        menu = null; resize = null; sheets.clear(); search = false; folder = null; overview = false; editing = false; selected.clear(); pause = null; pad = null; pie = null; letter = null; grant = null
         hiddenUnlocked = false
         if (drawer.value > 0f) closeDrawer()
     }
     fun launched() {
-        menu = null; search = false
+        menu = null; search = false; letter = null
         if (Prefs.folderClose()) folder = null
         if (Prefs.drawerClose()) scope.launch { delay(350); drawer.snapTo(0f) }
     }
@@ -145,6 +153,9 @@ object Ui {
     fun perform(id: String) {
         when (id) {
             "drawer" -> openDrawer()
+            "pie" -> { haptic(true); pie = pointer }
+            "looks" -> open(Sheet.Looks)
+            "cleanup" -> open(Sheet.Cleanup)
             "search" -> openSearch()
             "palette" -> { searchSeed = ""; palette = true; search = true }
             "control" -> open(Sheet.Control)
@@ -183,7 +194,8 @@ object Ui {
 
     // ------------------------------------------------------------ geometry, all in root pixels
 
-    var pointer = Offset.Zero
+    var pointer by mutableStateOf(Offset.Zero)
+    var touching by mutableStateOf(false)
     var root = Rect.Zero
     var grid = Rect.Zero
     var dockRect = Rect.Zero

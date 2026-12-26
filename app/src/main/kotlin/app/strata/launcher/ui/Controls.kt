@@ -1,5 +1,7 @@
 package app.strata.launcher.ui
 
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
@@ -225,3 +227,15 @@ fun Line(title: String, desc: String = "", icon: ImageVector? = null, modifier: 
         }
         trailing()
     }
+
+/** With a physical keyboard attached, some input methods claim nearly the whole screen while showing nothing. Making room for that would leave none for us. */
+private class RealKeyboard(val ime: androidx.compose.foundation.layout.WindowInsets) : androidx.compose.foundation.layout.WindowInsets by ime {
+    override fun getBottom(density: androidx.compose.ui.unit.Density) = realKeyboard(ime.getBottom(density), Ui.root.height)
+}
+internal fun realKeyboard(claim: Int, screen: Float) = if (screen > 0 && claim > screen * .7f) 0 else claim
+
+@Composable
+fun Modifier.keyboardPadding(): Modifier {
+    val ime = androidx.compose.foundation.layout.WindowInsets.ime
+    return windowInsetsPadding(remember(ime) { RealKeyboard(ime) })
+}

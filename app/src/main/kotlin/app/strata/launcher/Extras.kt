@@ -31,6 +31,9 @@ object Quick {
     data class Todo(val text: String) : Cmd
     data class Jot(val text: String) : Cmd
     data class Answer(val text: String) : Cmd
+    /** Something to do to an app or a person named [name]. */
+    data class On(val verb: String, val name: String) : Cmd
+    private val verbs = mapOf("uninstall" to "uninstall", "remove" to "uninstall", "delete" to "uninstall", "info" to "info", "app info" to "info", "hide" to "hide", "lock" to "lock", "edit" to "edit", "customize" to "edit", "customise" to "edit", "call" to "call")
 
     private val part = Regex("(\\d+(?:\\.\\d+)?)\\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)?(?![a-z])\\s*")
     /** "10", "90s", "1h 30m" to seconds. A bare number is minutes. */
@@ -81,6 +84,7 @@ object Quick {
             val n = ChronoUnit.DAYS.between(today, x).let { if (since) -it else it }
             return Answer(if (n == 1L) "1 day" else "$n days")
         } }
+        verbs.forEach { (w, v) -> after(w)?.let { return On(v, it) } }
         if (low == "flip" || low == "flip a coin") return Answer(if (roll(2) == 1) "Heads" else "Tails")
         Regex("^roll(?: a)?(?: (\\d{1,2})?d(\\d{1,4}))?$").find(low)?.let { m ->
             val n = (m.groupValues[1].toIntOrNull() ?: 1).coerceIn(1, 20); val sides = (m.groupValues[2].toIntOrNull() ?: 6).coerceAtLeast(2)

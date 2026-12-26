@@ -88,6 +88,7 @@ fun quick(cmd: Quick.Cmd, c: Context): Triple<String, String, () -> Unit> = when
     is Quick.Focus -> Triple("Focus for ${cmd.minutes} min", "Holds back distracting apps", { Actions.run(Act("focus", "${cmd.minutes}"), c) })
     is Quick.Todo -> Triple("Add “${cmd.text}”", "Checklist", { Core.addTodo(cmd.text); Ui.toast("Added to your checklist", undo = true) })
     is Quick.Jot -> Triple("Note “${cmd.text}”", "Note widget", { Core.addNote(cmd.text); Ui.toast("Noted", undo = true) })
+    is Quick.On -> Triple(cmd.name, "", {})
     is Quick.Answer -> Triple(cmd.text, "Tap to copy", { c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("answer", cmd.text)); Ui.toast("Copied") })
 }
 private fun span(s: Int) = listOfNotNull((s / 3600).takeIf { it > 0 }?.let { "$it h" }, (s % 3600 / 60).takeIf { it > 0 }?.let { "$it min" }, (s % 60).takeIf { it > 0 }?.let { "$it s" }).joinToString(" ")

@@ -111,6 +111,12 @@ object Builtins {
             Builtin("world", "World clock", "The time in cities you choose", 3, 3, listOf(Opt("cities", "Cities, separated by commas", "London, New York, Tokyo"), bg)) { WorldW(it) },
             Builtin("focus", "Focus", "Start a session, watch it count down", 2, 2, listOf(bg)) { FocusW() },
             Builtin("inbox", "Notifications", "Read, open and dismiss from home", 4, 3, listOf(bg)) { InboxW() },
+            Builtin("people", "People", "Call your favourites with one tap", 4, 1, listOf(Opt("people", "People", "", kind = "people"), bg)) { PeopleW(it) },
+            Builtin("links", "Links", "Websites and deep links as a list", 3, 2, listOf(Opt("links", "One per line, like News | example.com", "", kind = "long"), bg)) { LinksW(it) },
+            Builtin("counter", "Counter", "Tap to count glasses, laps or anything", 2, 2, listOf(Opt("name", "Name", "Water"), Opt("goal", "Goal", "8"), Opt("reset", "Start again", "Every day", listOf("Every day", "Never")), bg)) { CounterW(it) },
+            Builtin("stopwatch", "Stopwatch", "Tap to start and stop", 3, 1, listOf(bg)) { StopwatchW(it) },
+            Builtin("moon", "Moon", "Tonight's phase", 2, 2, listOf(Opt("side", "Seen from", "North", listOf("North", "South")), bg)) { MoonW(it) },
+            Builtin("progress", "Progress", "How much of the day, week, month and year is gone", 3, 2, listOf(bg)) { ProgressW() },
             Builtin("search", "Search bar", "Opens search", 5, 1, emptyList(), true) { Box(Modifier.fillMaxSize(), Alignment.Center) { SearchBar() } },
             Builtin("photo", "Photo", "A picture from your gallery", 2, 2, listOf(Opt("file", "Picture", "", kind = "photo")), true) { Photo(it) },
         )
@@ -149,9 +155,11 @@ private fun tapBuiltin(i: Item) {
         "screen" -> if (!Device.usageGranted()) Ui.ask(Ui.Grant.USAGE)
         "note" -> Ui.open(Ui.Sheet.Prompt("Note", "Write anything", i.opts["text"].orEmpty(), true) { t -> Core.edit(i.id) { it.copy(opts = it.opts + ("text" to t)) } })
         "habit" -> toggleHabit(i)
+        "counter" -> count(i, 1)
+        "stopwatch" -> toggleWatch(i)
         "focus" -> Ui.open(Ui.Sheet.Focus)
         "inbox" -> if (!Notes.granted(c)) Ui.ask(Ui.Grant.NOTES)
-        "template", "countdown", "photo", "year", "world", "checklist" -> Ui.open(Ui.Sheet.EditItem(i.id))
+        "template", "countdown", "photo", "year", "world", "checklist", "people", "links" -> Ui.open(Ui.Sheet.EditItem(i.id))
         "search" -> Ui.openSearch()
     }
 }
@@ -180,7 +188,7 @@ private fun Clock(i: Item) = BoxWithConstraints(Modifier.fillMaxSize().padding(h
                 digits.forEachIndexed { x, v -> for (b in 0..3) { val on = v shr (3 - b) and 1 == 1; drawCircle(if (on) p.accent else c.copy(alpha = .22f), s * .32f, Offset(x0 + s * (x + .5f + if (x > 1) .6f else 0f), s * (b + .5f))) } }
             }
             "Stacked" -> { Txt(fmt(if (h24) "HH" else "hh", now.time), size = big(.6f, .42f), color = c, weight = 700, height = .95f, shadow = true); Txt(fmt("mm", now.time), size = big(.6f, .42f), color = p.accent, weight = 700, height = .95f, shadow = true) }
-            "Strata" -> StrataClock(now, c, p.accent, time, date, showDate && wpx > 240, big(if (wpx > 240) .27f else .34f, .56f))
+            "Strata" -> StrataClock(now, c, p.accent, time, date, showDate && wpx > 240, big(if (wpx > 240) (if ("Mono" in Prefs.font()) .225f else .27f) else .34f, .56f))
             else -> {
                 val f = i.opt("face")
                 Txt(time, size = big(if (f == "Dots") .3f else .3f, .58f), color = c, weight = if (f == "Dots") 800 else if (f == "Serif") 400 else 500, shadow = true, height = 1.05f, family = when (f) { "Dots" -> Fonts.get("Doto"); "Serif" -> Fonts.get("Fraunces"); else -> null })

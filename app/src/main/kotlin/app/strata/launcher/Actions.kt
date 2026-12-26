@@ -33,6 +33,7 @@ object Actions {
         ActionDef("macro", "Run a macro", "Basic", "macro"),
         ActionDef("wait", "Wait", "Basic", "wait"),
         ActionDef("draw", "Draw a gesture", "Basic", words = "shape letter sketch pad"),
+        ActionDef("pie", "Radial menu", "Launcher", words = "pie wheel ring circle"),
         ActionDef("drawer", "App drawer", "Launcher", words = "all apps"),
         ActionDef("search", "Search", "Launcher"),
         ActionDef("palette", "Command palette", "Launcher", words = "commands actions"),
@@ -46,6 +47,11 @@ object Actions {
         ActionDef("widgets", "Add a widget", "Launcher"),
         ActionDef("studio", "Open Studio", "Launcher", words = "settings customise customize preferences theme"),
         ActionDef("wallpaper", "Wallpaper lab", "Launcher", words = "background generate"),
+        ActionDef("wallpaper_new", "New wallpaper", "Launcher", words = "background generate random change"),
+        ActionDef("look", "Apply a saved look", "Launcher", "look"),
+        ActionDef("looks", "My looks", "Launcher", words = "theme preset save style"),
+        ActionDef("surprise", "Surprise me", "Launcher", words = "random look theme shuffle"),
+        ActionDef("cleanup", "Clean up apps", "Launcher", words = "cleanup unused uninstall storage space"),
         ActionDef("hidden", "Hidden apps", "Launcher"),
         ActionDef("undo", "Undo last change", "Launcher"),
         ActionDef("redo", "Redo", "Launcher"),
@@ -89,6 +95,7 @@ object Actions {
     fun title(a: Act) = when (a.id) {
         "app" -> Core.appIndex[a.arg]?.let { "Open ${it.label}" } ?: "Open an app"
         "scene" -> Core.scenes.firstOrNull { it.id == a.arg }?.let { "Scene: ${it.name}" } ?: "Switch to a scene"
+        "look" -> Core.looks.firstOrNull { it.id == a.arg }?.let { "Look: ${it.name}" } ?: "Apply a saved look"
         "url" -> a.arg.ifEmpty { "Open a link" }
         "timer" -> "Start a ${a.arg.ifEmpty { "5" }} minute timer"
         "macro" -> Core.macros.firstOrNull { it.id == a.arg }?.name ?: "Run a macro"
@@ -110,6 +117,9 @@ object Actions {
             "redo" -> Ui.toast(if (Core.redo()) "Redone" else "Nothing to redo")
             "toggle_lock" -> { Prefs.lock.set(!Prefs.lock()); Ui.toast(if (Prefs.lock()) "Layout locked" else "Layout unlocked") }
             "scene" -> if (!Core.switchScene(a.arg)) Ui.toast("That scene no longer exists")
+            "look" -> Core.looks.firstOrNull { it.id == a.arg }?.let { Core.applyLook(it.prefs); Ui.toast("${it.name} applied", undo = true) } ?: Ui.toast("That look no longer exists")
+            "surprise" -> { Core.applyLook(Looks.surprise(Prefs.snapshot())); Ui.toast("${Prefs.palette()}, ${Prefs.iconStyle()} icons, ${Prefs.font()}", undo = true) }
+            "wallpaper_new" -> app.strata.launcher.ui.WallpaperLab.fresh(c)
             "scene_next" -> if (Core.scenes.isEmpty()) Ui.toast("No scenes saved yet") else Core.nextScene()
             "mode" -> Prefs.mode.set(if (Ui.dark) "Light" else "Dark")
             "labels" -> Prefs.labelHome.set(!Prefs.labelHome())

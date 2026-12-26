@@ -45,3 +45,27 @@ object Rigs {
         ),
     )
 }
+
+/** What counts as appearance, and a way to invent one. */
+object Looks {
+    private val kinds = listOf("theme.", "icons.", "labels.", "badge.", "dock.", "drawer.", "folder.", "motion.", "home.")
+    /** Things under those headings that are habits or layout, not looks. */
+    private val not = setOf("home.lock", "home.default", "home.today", "home.library", "home.arrange", "home.orientation", "dock.count", "dock.pages", "drawer.keyboard", "drawer.close", "folder.close", "motion.haptics", "motion.reduce", "icons.live")
+    fun isLook(k: String) = k !in not && kinds.any { k.startsWith(it) }
+    fun of(m: Map<String, String>) = m.filterKeys(::isLook)
+
+    /** Random, but only from combinations that stay readable. Grid and sizes are left alone. */
+    fun surprise(now: Map<String, String>, r: kotlin.random.Random = kotlin.random.Random.Default): Map<String, String> {
+        fun <T> List<T>.any() = this[r.nextInt(size)]
+        val dark = r.nextInt(4) > 0
+        val style = (Prefs.iconStyle.options - "Text only").any()
+        val soft = r.nextBoolean()
+        return of(now) - listOf("theme.accent", "theme.ground", "icons.fg", "icons.bg", "dock.color", "folder.color", "badge.color", "labels.color") + mapOf(
+            "theme.palette" to (Prefs.palette.options - "Wallpaper").any(), "theme.mode" to if (dark) "Dark" else "Light", "theme.black" to "${dark && r.nextInt(5) == 0}",
+            "theme.font" to (Prefs.font.options - "Doto").any(), "theme.corner" to "${if (soft) r.nextInt(20, 33) else r.nextInt(0, 13)}", "theme.hairlines" to "${!soft}",
+            "icons.style" to style, "icons.shape" to (Prefs.iconShape.options - "None").any(),
+            "dock.style" to Prefs.dockStyle.options.any(), "dock.radius" to "${if (soft) 34 else 8}", "home.indicator" to (Prefs.indicator.options - "None").any(),
+            "home.transition" to Prefs.transition.options.any(), "folder.preview" to Prefs.folderPreview.options.any(), "badge.style" to (Prefs.badge.options - "Off").any(),
+        )
+    }
+}

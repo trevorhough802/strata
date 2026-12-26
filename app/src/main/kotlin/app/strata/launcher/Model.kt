@@ -130,7 +130,14 @@ data class Rule(
     val days: List<Int> = listOf(1, 2, 3, 4, 5, 6, 7),
     val act: Act = Act.NONE,
     val enabled: Boolean = true,
+    /** Optional window for triggers other than time, "HH:mm" to "HH:mm" on [days]. Empty means always. */
+    val from: String = "",
+    val to: String = "",
 )
+
+/** A saved appearance, without layout, gestures or anything private. */
+@Serializable
+data class Look(val id: String, val name: String, val prefs: Map<String, String>)
 
 @Serializable
 data class SaveFile(
@@ -148,4 +155,5 @@ data class SaveFile(
     val drawn: List<Drawn> = emptyList(),
     /** When the running focus session ends, or 0. */
     val focusUntil: Long = 0,
+    val looks: List<Look> = emptyList(),
 )

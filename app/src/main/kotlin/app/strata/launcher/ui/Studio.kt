@@ -28,6 +28,8 @@ import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
@@ -199,6 +201,8 @@ private fun StartSection() {
         Txt("Complete starting points. Your apps, folders and widgets are kept and refitted to the new grid. Undo brings the old look back.", size = 12, color = p.dim)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), Arrangement.spacedBy(10.dp)) { Rigs.all.forEach { r -> Column(Modifier.width(170.dp).height(104.dp).panel(color = p.raised, alpha = 1f).tap(r.name) { Core.applyPrefs(r.prefs); Ui.toast("${r.name} applied", undo = true) }.padding(14.dp)) { Txt(r.name, size = 16, weight = 650); Txt(r.desc, size = 12, color = p.dim, lines = 3) } } }
         Label("More")
+        Line("My looks", "Save this look, share it, or roll a new one", Icons.Rounded.Palette, onClick = { Ui.open(Ui.Sheet.Looks) })
+        Line("Clean up", "Find apps you no longer use", Icons.Rounded.CleaningServices, onClick = { Ui.open(Ui.Sheet.Cleanup) })
         Line("Scenes", "Save whole setups and switch between them", Icons.Rounded.Layers, onClick = { Ui.open(Ui.Sheet.Scenes) })
         Line("Automation", "Run actions on a schedule, when charging, and more", Icons.Rounded.AutoAwesome, onClick = { Ui.open(Ui.Sheet.Rules) })
         Line("Macros", "Several actions from one gesture", ActionIcons.bolt, onClick = { Ui.open(Ui.Sheet.Macros) })

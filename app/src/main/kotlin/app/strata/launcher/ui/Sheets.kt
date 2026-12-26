@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -101,7 +100,7 @@ fun SheetHost() {
     LaunchedEffect(Unit) { slide.animateTo(0f, Motion.panel()) }
     var h by remember { mutableFloatStateOf(1f) }
     val tall = studio && StudioState.tall
-    Box(Modifier.fillMaxSize().imePadding(), Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().keyboardPadding(), Alignment.BottomCenter) {
         if (!studio) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .3f)).pointerInput(Unit) { detectTapGestures { Ui.closeSheet() } })
         val shape = RoundedCornerShape(topStart = corner + 8.dp, topEnd = corner + 8.dp)
         Column(
@@ -124,6 +123,8 @@ fun SheetHost() {
                     Ui.Sheet.Drawings -> DrawingsSheet()
                     Ui.Sheet.Focus -> FocusSheet()
                     Ui.Sheet.Backups -> BackupsSheet()
+                    Ui.Sheet.Looks -> LooksSheet()
+                    Ui.Sheet.Cleanup -> CleanupSheet()
                     Ui.Sheet.Hidden -> HiddenSheet()
                     is Ui.Sheet.EditApp -> EditAppSheet(s.key)
                     is Ui.Sheet.EditItem -> EditItemSheet(s.id)
@@ -231,6 +232,7 @@ private fun OptRow(i: Item, o: Opt) {
     when {
         o.choices.isNotEmpty() -> Chips(o.choices, v, onPick = ::set)
         o.kind == "color" -> Swatches(v.toLongOrNull(16)?.toInt() ?: 0) { set(Integer.toHexString(it)) }
+        o.kind == "people" -> PeopleOpt(v, ::set)
         o.kind == "photo" -> Btn("Choose a picture") { (Ui.activity as? MainActivity)?.pickImage(::set) }
         o.kind == "actions" -> FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val on = v.split(",").filter { it.isNotEmpty() }
@@ -291,11 +293,13 @@ private fun PickActionSheet(s: Ui.Sheet.PickAction) {
                         "number" -> { val d = if (a.id == "focus") "25" else "5"; Ui.open(Ui.Sheet.Prompt("Minutes", d, if (s.current.id == a.id) s.current.arg else d) { t -> done(Act(a.id, (t.trim().toIntOrNull() ?: d.toInt()).coerceIn(1, 1440).toString())) }) }
                         "wait" -> Ui.open(Ui.Sheet.Prompt("Seconds", "1", if (s.current.id == a.id) s.current.arg else "1") { t -> done(Act(a.id, "${(t.trim().toFloatOrNull() ?: 1f).coerceIn(.1f, 60f)}".removeSuffix(".0"))) })
                         "macro" -> when (Core.macros.size) { 0 -> Ui.open(Ui.Sheet.Macros); 1 -> done(Act("macro", Core.macros[0].id)); else -> Ui.toast("Pick a macro below") }
+                        "look" -> when (Core.looks.size) { 0 -> Ui.open(Ui.Sheet.Looks); 1 -> done(Act("look", Core.looks[0].id)); else -> Ui.toast("Pick a look below") }
                         "scene" -> when (Core.scenes.size) { 0 -> Ui.toast("Save a scene first"); 1 -> done(Act("scene", Core.scenes[0].id)); else -> Ui.toast("Pick a scene below") }
                         else -> done(Act(a.id))
                     }
                 }) { if (a.id == s.current.id) Ico(Icons.Rounded.Check, "Current", tint = LocalPal.current.accent) }
                 if (a.arg == "macro" && Core.macros.size > 1) Chips(Core.macros.map { it.name }.distinct(), Core.macros.firstOrNull { s.current.id == "macro" && it.id == s.current.arg }?.name ?: "") { n -> done(Act("macro", Core.macros.first { it.name == n }.id)) }
+                if (a.arg == "look" && Core.looks.size > 1) Chips(Core.looks.map { it.name }.distinct(), Core.looks.firstOrNull { s.current.id == "look" && it.id == s.current.arg }?.name ?: "") { n -> done(Act("look", Core.looks.first { it.name == n }.id)) }
                 if (a.arg == "scene" && Core.scenes.size > 1) Chips(Core.scenes.map { it.name }, Core.scenes.firstOrNull { s.current.id == "scene" && it.id == s.current.arg }?.name ?: "") { n -> done(Act("scene", Core.scenes.first { it.name == n }.id)) }
             }
         }
@@ -436,7 +440,22 @@ private fun ScenesSheet() {
     }
 }
 
-private val triggers = linkedMapOf("time" to "At a time", "charging" to "Charger connected", "unplugged" to "Charger removed", "battery" to "Battery falls to", "battery_up" to "Battery rises to", "saver" to "Battery saver on", "saver_off" to "Battery saver off", "unlock" to "Phone unlocked", "headphones" to "Headphones connected", "headphones_off" to "Headphones removed")
+private val triggers = linkedMapOf("time" to "At a time", "charging" to "Charger connected", "unplugged" to "Charger removed", "battery" to "Battery falls to", "battery_up" to "Battery rises to", "saver" to "Battery saver on", "saver_off" to "Battery saver off", "unlock" to "Phone unlocked", "app" to "App opened", "wifi" to "Wi-Fi connected", "wifi_off" to "Wi-Fi lost", "headphones" to "Headphones connected", "headphones_off" to "Headphones removed")
+
+@Composable
+private fun Days(days: List<Int>, set: (List<Int>) -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    val p = LocalPal.current
+    "MTWTFSS".forEachIndexed { i, d -> val on = i + 1 in days
+        Box(Modifier.size(34.dp).background(if (on) p.accent else p.surface, CircleShape).tap(listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")[i]) { set(if (on) days - (i + 1) else days + (i + 1)) }, Alignment.Center) { Txt("$d", size = 13, color = if (on) p.onAccent else p.dim, weight = 600) } }
+}
+
+/** One slider in steps of 15 minutes. */
+@Composable
+private fun Clock(name: String, v: String, set: (String) -> Unit) = Column {
+    val q = v.split(":").let { (it[0].toIntOrNull() ?: 0) * 4 + (it.getOrNull(1)?.toIntOrNull() ?: 0) / 15 }
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Txt(name, size = 13, color = LocalPal.current.dim); Txt(v, size = 16, data = true, weight = 600) }
+    Ruler(q, 0..95, name) { set("%02d:%02d".format(java.util.Locale.US, it / 4, it % 4 * 15)) }
+}
 
 @Composable
 private fun RulesSheet() {
@@ -450,11 +469,16 @@ private fun RulesSheet() {
                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).panel(color = p.raised, alpha = 1f).padding(14.dp), Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) { Txt("When", Modifier.weight(1f), 13, p.dim); Toggle(r.enabled, "Enabled") { save(r.copy(enabled = it)) }; IconBtn(Icons.Rounded.Delete, "Delete rule") { Core.saveRules(Core.rules - r) } }
                     Chips(triggers.values.toList(), triggers[r.trigger] ?: "") { n -> val t = triggers.entries.first { it.value == n }.key; save(r.copy(trigger = t, arg = when (t) { "time" -> "22:00"; "battery" -> "20"; "battery_up" -> "80"; else -> "" })) }
+                    if (r.trigger == "app") Line(Core.appIndex[r.arg]?.label ?: "Choose an app", "When opened from Strata", onClick = { Ui.open(Ui.Sheet.PickApps("When which app opens?", listOf(r.arg), true) { k -> save((Core.rules.firstOrNull { it.id == r.id } ?: r).copy(arg = k.first())) }) }) { Core.appIndex[r.arg]?.let { AppIcon(it, 34.dp) } }
                     if (r.trigger == "time") {
                         val (h, m) = r.arg.split(":").let { (it.getOrNull(0)?.toIntOrNull() ?: 22) to (it.getOrNull(1)?.toIntOrNull() ?: 0) }
                         Txt("%02d:%02d".format(h, m), size = 26, data = true, weight = 600)
                         Ruler(h, 0..23, "Hour") { save(r.copy(arg = "%02d:%02d".format(java.util.Locale.US, it, m))) }; Ruler(m, 0..59, "Minute") { save(r.copy(arg = "%02d:%02d".format(java.util.Locale.US, h, it))) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { "MTWTFSS".forEachIndexed { i, d -> val on = i + 1 in r.days; Box(Modifier.size(34.dp).background(if (on) p.accent else p.surface, CircleShape).tap(listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")[i]) { save(r.copy(days = if (on) r.days - (i + 1) else r.days + (i + 1))) }, Alignment.Center) { Txt("$d", size = 13, color = if (on) p.onAccent else p.dim, weight = 600) } } }
+                        Days(r.days) { save(r.copy(days = it)) }
+                    }
+                    else {
+                        Row(verticalAlignment = Alignment.CenterVertically) { Txt("Only at certain times", Modifier.weight(1f), 14); Toggle(r.from.isNotEmpty(), "Only at certain times") { save(if (it) r.copy(from = "09:00", to = "17:00") else r.copy(from = "", to = "")) } }
+                        if (r.from.isNotEmpty()) { Clock("From", r.from) { save(r.copy(from = it)) }; Clock("To", r.to) { save(r.copy(to = it)) }; Days(r.days) { save(r.copy(days = it)) } }
                     }
                     if (r.trigger.startsWith("battery")) { Txt("${r.arg}%", size = 22, data = true); Ruler(r.arg.toIntOrNull() ?: 20, 5..95, "Battery level") { save(r.copy(arg = "$it")) } }
                     Row(Modifier.fillMaxWidth().tap("Choose action") { Ui.open(Ui.Sheet.PickAction("Then do", r.act) { a -> save((Core.rules.firstOrNull { it.id == r.id } ?: r).copy(act = a)) }) }, Arrangement.SpaceBetween, Alignment.CenterVertically) { Txt("Then", size = 13, color = p.dim); Txt(Actions.title(r.act), size = 15, color = p.accent, weight = 600) }
@@ -473,6 +497,17 @@ object WallpaperLab {
         val (w, h) = size(c)
         // Wider than the screen so there is room to scroll between pages.
         runCatching { WallpaperManager.getInstance(c).setBitmap(Contours.render(w * 3 / 2, h, style, seed, ground, ink, scale, density), null, true, which) }.isSuccess
+    }
+
+    /** Another picture in the current colours. Safe to run from a rule every day. */
+    private var drawing: kotlinx.coroutines.Job? = null
+    fun fresh(c: Context) {
+        if (drawing?.isActive == true) return
+        drawing = Core.scope.launch {
+            val m = Minerals.pal(Prefs.palette(), Ui.dark, Prefs.black(), Prefs.accent(), own = Prefs.ground())
+            val ok = apply(c, (Contours.styles - "Plain").random(), (1..99999).random(), m.bg.toArgb(), m.accent.toArgb(), (35..80).random(), (30..65).random(), WallpaperManager.FLAG_SYSTEM)
+            Ui.toast(if (ok) "New wallpaper" else "Android refused that wallpaper")
+        }
     }
 
     /** Only on first run, and only the home screen. */

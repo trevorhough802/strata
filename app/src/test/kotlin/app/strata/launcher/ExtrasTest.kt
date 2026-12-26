@@ -1,5 +1,9 @@
 package app.strata.launcher
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import app.strata.launcher.ui.*
 import app.strata.launcher.ui.checklist
 import app.strata.launcher.ui.streak
 import app.strata.launcher.ui.zone
@@ -36,6 +40,39 @@ class ExtrasTest {
         listOf(v, z, l, circle(50f, 0f, 90)).forEachIndexed { i, s -> assertEquals("shape $i", i.toLong(), Strokes.best(Strokes.normalise(wobble(s))!!, saved)?.id) }
         assertNull(Strokes.best(Strokes.normalise(listOf(100f to 100f, 0f to 0f))!!, saved)); assertNull(Strokes.normalise(listOf(1f to 1f, 2f to 2f), 60f)); assertNull(Strokes.normalise(listOf(1f to 1f, 1f to 1f)))
         assertEquals(80, saved[0].shape.size)
+    }
+    @Test fun appVerbs() {
+        assertEquals(Quick.On("uninstall", "Maps"), q("uninstall Maps")); assertEquals(Quick.On("uninstall", "Maps"), q("remove Maps")); assertEquals(Quick.On("info", "bank"), q("app info bank")); assertEquals(Quick.On("call", "alex"), q("call alex"))
+        listOf("hide", "locksmith", "calling", "informer").forEach { assertNull(it, q(it)) }
+    }
+    @Test fun ruleWindows() {
+        fun at(h: Int, m: Int = 0) = h * 60 + m
+        val work = Rule(1, "wifi", days = listOf(1, 2, 3, 4, 5), from = "09:00", to = "17:00")
+        assertTrue(Core.inWindow(work, at(9), 1)); assertTrue(!Core.inWindow(work, at(17), 1)); assertTrue(!Core.inWindow(work, at(8, 59), 1)); assertTrue(!Core.inWindow(work, at(12), 6))
+        // Friday night runs into Saturday morning, but Sunday night does not start one.
+        val night = Rule(2, "charging", days = listOf(5), from = "22:00", to = "06:00")
+        assertTrue(Core.inWindow(night, at(23), 5)); assertTrue(Core.inWindow(night, at(5), 6)); assertTrue(!Core.inWindow(night, at(5), 5)); assertTrue(!Core.inWindow(night, at(23), 6))
+        val sun = night.copy(days = listOf(7)); assertTrue(Core.inWindow(sun, at(1), 1))
+        assertTrue(Core.inWindow(Rule(3, "unlock", days = emptyList()), at(3), 2))
+    }
+    @Test fun onlyRealKeyboardsTakeRoom() { assertEquals(620, realKeyboard(620, 1520f)); assertEquals(0, realKeyboard(1430, 1520f)); assertEquals(600, realKeyboard(600, 0f)) }
+    @Test fun radialSlots() {
+        assertEquals(0, slot(Offset(0f, -9f), 8)); assertEquals(2, slot(Offset(9f, 0f), 8)); assertEquals(4, slot(Offset(0f, 9f), 8)); assertEquals(6, slot(Offset(-9f, 0f), 8)); assertEquals(0, slot(Offset(-1f, -9f), 8)); assertEquals(7, slot(Offset(-9f, -9f), 8)); assertEquals(0, slot(Offset(3f, 3f), 1))
+    }
+    @Test fun looksStayReadableAndLeaveHabitsAlone() {
+        val now = mapOf("g.up" to "x", "privacy.studio" to "true", "home.lock" to "true", "search.engine" to "Google", "home.cols" to "7", "icons.size" to "80", "theme.accent" to "ff112233")
+        val seen = List(300) { Looks.surprise(now, kotlin.random.Random(it)) }
+        assertTrue(seen.distinct().size > 250)
+        seen.forEach { m -> assertEquals("7", m["home.cols"]); assertNull(m["theme.accent"]); assertTrue(m.keys.all(Looks::isLook)); m.forEach { (k, v) -> val p = Prefs.all.first { it.key == k }; assertNotNull("$k=$v", when (p) { is ChoicePref -> p.decode(v); is IntPref -> p.decode(v)?.takeIf { "$it" == v }; is BoolPref -> p.decode(v); else -> v }) } }
+        listOf(Color.White, Color.Black, Color.Red, Color.Green, Color.Yellow, Color.Blue).forEach { assertTrue(tame(it, true).luminance() <= .046f); assertTrue(tame(it, false).luminance() >= .71f) }
+    }
+    @Test fun moreWidgets() {
+        fun day(s: String) = java.time.Instant.parse(s).toEpochMilli()
+        assertEquals("Full moon", moonName(moon(day("2024-01-25T17:54:00Z")))); assertEquals("New moon", moonName(moon(day("2024-04-08T18:21:00Z")))); assertEquals("First quarter", moonName(moon(day("2024-05-15T11:48:00Z")))); assertEquals("Last quarter", moonName(moon(day("2025-11-12T05:28:00Z"))))
+        assertEquals(listOf("Alex Kim" to "+44 1", "Bo" to "2"), people("Alex Kim|+44 1\n\nBo|2\nbroken")); assertEquals(listOf("News" to "a.com", "b.org" to "https://www.b.org/"), links("News | a.com\n https://www.b.org/ \n"))
+        assertEquals("01:05", watchText(65_900)); assertEquals("1:01:01", watchText(3_661_000))
+        val p = progress(java.time.LocalDateTime.of(2026, 7, 1, 12, 0)).toMap(); assertEquals(.5f, p["Day"]!!, .001f); assertEquals(2.5f / 7, p["Week"]!!, .001f); assertEquals(.5f / 31, p["Month"]!!, .001f)
+        val now = day("2026-12-20T00:00:00Z"); assertEquals("No use on record", Device.ago(0, now)); assertEquals("Last used 45 days ago", Device.ago(now - 45 * 86400000L, now)); assertEquals("Last used 3 months ago", Device.ago(now - 95 * 86400000L, now)); assertEquals("Last used 1 year ago", Device.ago(now - 400 * 86400000L, now))
     }
     @Test fun widgets() {
         assertEquals(listOf(true to "a", false to "b", false to "c"), checklist("[x] a\n[ ] b\n\nc"))

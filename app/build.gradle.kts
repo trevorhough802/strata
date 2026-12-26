@@ -18,7 +18,7 @@ android {
         targetSdk = 36
         // 1 is the hand-made 1.0.0 release, so automatic builds always install over it.
         versionCode = 1 + (build ?: 0)
-        versionName = "1.1.${build ?: 0}"
+        versionName = "1.2.${build ?: 0}"
     }
     if (keyFile != null) signingConfigs.getByName("debug").storeFile = file(keyFile)
     buildTypes {

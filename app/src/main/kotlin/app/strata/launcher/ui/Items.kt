@@ -1,5 +1,10 @@
 package app.strata.launcher.ui
 
+import androidx.compose.material.icons.rounded.DonutLarge
+import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.CleaningServices
 import android.content.Context
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -224,6 +229,8 @@ fun actionIcon(a: Act): ImageVector =
         "drawer" -> ActionIcons.apps; "search", "palette" -> ActionIcons.search; "torch" -> ActionIcons.torch; "lock" -> ActionIcons.lock; "studio" -> ActionIcons.tune
         "scene", "scenes", "scene_next" -> ActionIcons.layers; "url" -> ActionIcons.link; "play", "next", "prev" -> ActionIcons.play; "mode" -> ActionIcons.contrast
         "undo" -> ActionIcons.undo; "camera" -> ActionIcons.camera; "power" -> ActionIcons.power; "timer", "alarm", "focus", "focus_end", "focus_setup", "wait" -> ActionIcons.timer; "control" -> ActionIcons.dash
+        "pie" -> Icons.Rounded.DonutLarge; "surprise" -> Icons.Rounded.Casino; "look", "looks" -> Icons.Rounded.Palette; "wallpaper", "wallpaper_new" -> Icons.Rounded.Wallpaper
+        "cleanup" -> Icons.Rounded.CleaningServices; "app" -> ActionIcons.apps
         else -> ActionIcons.bolt
     }
 

@@ -302,14 +302,15 @@ fun SearchBar(modifier: Modifier = Modifier) {
 /** Sees every event first. Runs drags, and picks out two-finger gestures before the pager can claim a finger. */
 fun Modifier.rootTouch(onTwo: (Act) -> Unit): Modifier = pointerInput(Unit) {
     awaitEachGesture {
-        Ui.pointer = awaitFirstDown(false, PointerEventPass.Initial).position
+        val first = awaitFirstDown(false, PointerEventPass.Initial); val began = first.uptimeMillis
+        Ui.pointer = first.position; Ui.touching = true
         measureHome()
         var two: Triple<Offset, Float, Float>? = null
-        var fired = false
+        var fired = false; var last = began; var moved = false
         try {
             while (true) {
                 val e = awaitPointerEvent(PointerEventPass.Initial)
-                val down = e.changes.filter { it.pressed }
+                val down = e.changes.filter { it.pressed }; last = e.changes.maxOf { it.uptimeMillis }
                 if (Drag.armed) {
                     e.changes.forEach { it.consume() }
                     if (down.isEmpty()) break
@@ -325,6 +326,7 @@ fun Modifier.rootTouch(onTwo: (Act) -> Unit): Modifier = pointerInput(Unit) {
                     val s = two
                     if (s == null) two = Triple(mid, v.getDistance(), ang)
                     else if (!fired) {
+                        if ((mid - s.first).getDistance() > viewConfiguration.touchSlop * 1.5f || abs(v.getDistance() - s.second) > viewConfiguration.touchSlop * 2) moved = true
                         val k = Prefs.gSens.f; val dy = (mid - s.first).y; val zoom = v.getDistance() / s.second.coerceAtLeast(1f)
                         val rot = ((ang - s.third + 540) % 360) - 180
                         val a = when {
@@ -337,7 +339,10 @@ fun Modifier.rootTouch(onTwo: (Act) -> Unit): Modifier = pointerInput(Unit) {
                     }
                 } else if (two != null) e.changes.forEach { it.consume() }
             }
-        } finally { if (Drag.armed) Drag.drop() }
+            // Two fingers down and up again without going anywhere.
+            val s = two
+            if (s != null && !fired && !moved && last - began < 350 && !Ui.busy) { Ui.pointer = s.first; onTwo(Prefs.gTap2()) }
+        } finally { Ui.touching = false; if (Drag.armed) Drag.drop() }
     }
 }
 

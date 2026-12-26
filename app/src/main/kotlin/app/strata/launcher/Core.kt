@@ -47,6 +47,7 @@ object Core {
     var macros by mutableStateOf<List<Macro>>(emptyList()); private set
     var drawn by mutableStateOf<List<Drawn>>(emptyList()); private set
     var focusUntil by mutableStateOf(0L); private set
+    var looks by mutableStateOf<List<Look>>(emptyList()); private set
     /** Bumped every minute and when the clock changes. */
     var minute by mutableStateOf(System.currentTimeMillis()); private set
     var battery by mutableStateOf(Battery()); private set
@@ -77,13 +78,14 @@ object Core {
             addAction("android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED")
         }
         a.registerReceiver(object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = system(i) }, f)
+        watchWifi()
     }
 
     internal fun apply(s: SaveFile) {
         Prefs.restore(s.prefs)
         layout = s.layout; meta = s.meta; usage = s.usage; scenes = s.scenes; activeScene = s.activeScene
         rules = s.rules; recentSearches = s.recentSearches; onboarded = s.onboarded
-        macros = s.macros; drawn = s.drawn; focusUntil = s.focusUntil; armFocus()
+        macros = s.macros; drawn = s.drawn; focusUntil = s.focusUntil; looks = s.looks; armFocus()
     }
 
     private fun reloadApps() {
@@ -96,7 +98,7 @@ object Core {
 
     // ------------------------------------------------------------ persistence
 
-    fun saveFile() = SaveFile(1, Prefs.snapshot(), layout, meta, usage, scenes, activeScene, rules, recentSearches, onboarded, macros, drawn, focusUntil)
+    fun saveFile() = SaveFile(1, Prefs.snapshot(), layout, meta, usage, scenes, activeScene, rules, recentSearches, onboarded, macros, drawn, focusUntil, looks)
 
     fun changed() {
         if (!ready) return
@@ -118,8 +120,8 @@ object Core {
     } ?: false
 
     /** Look only, compressed small enough to paste into a chat. */
-    fun themeCode(): String {
-        val raw = json.encodeToString(kotlinx.serialization.serializer<Map<String, String>>(), Prefs.snapshot().filterKeys { !it.startsWith("privacy.") }).encodeToByteArray()
+    fun themeCode(m: Map<String, String> = Prefs.snapshot()): String {
+        val raw = json.encodeToString(kotlinx.serialization.serializer<Map<String, String>>(), m.filterKeys { !it.startsWith("privacy.") }).encodeToByteArray()
         val bytes = ByteArrayOutputStream().also { o -> DeflaterOutputStream(o).use { it.write(raw) } }.toByteArray()
         return "strata1:" + Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     }
@@ -136,6 +138,17 @@ object Core {
         checkpoint()
         val keep = Prefs.snapshot().filterKeys { it.startsWith("privacy.") }
         Prefs.restore(m.filterKeys { !it.startsWith("privacy.") } + keep)
+        refit(); changed()
+    }
+
+    // ------------------------------------------------------------ looks
+
+    fun saveLook(name: String) { looks = looks + Look(newId().toString(), name, Looks.of(Prefs.snapshot())); changed() }
+    fun deleteLook(id: String) { looks = looks.filter { it.id != id }; changed() }
+    /** Only appearance changes; gestures, search and everything else stay as they are. */
+    fun applyLook(m: Map<String, String>) {
+        checkpoint()
+        Prefs.restore(Prefs.snapshot().filterKeys { !Looks.isLook(it) } + Looks.of(m))
         refit(); changed()
     }
 
@@ -239,6 +252,7 @@ object Core {
         val u = usage[key] ?: Usage()
         usage = usage + (key to Usage(u.count + 1, System.currentTimeMillis(), u.hours.mapIndexed { i, n -> if (i == h) n + 1 else n }))
         changed()
+        appOpened(key)
     }
     fun suggestions(n: Int): List<AppInfo> {
         val now = System.currentTimeMillis(); val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -340,7 +354,38 @@ object Core {
     }
     private var minuteStarted = false
     fun timeMatches(r: Rule, h: Int, m: Int, day: Int) = r.arg == "%02d:%02d".format(java.util.Locale.US, h, m) && day in r.days
-    private fun fire(trigger: String, test: (Rule) -> Boolean = { true }) = rules.filter { it.enabled && it.trigger == trigger && test(it) }.forEach { Actions.run(it.act, app) }
+    private fun fire(trigger: String, test: (Rule) -> Boolean = { true }) {
+        val c = Calendar.getInstance(); val now = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE); val day = (c.get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1
+        rules.filter { it.enabled && it.trigger == trigger && test(it) && (trigger == "time" || inWindow(it, now, day)) }.forEach { Actions.run(it.act, app) }
+    }
+    private fun minutes(s: String) = s.split(":").mapNotNull { it.toIntOrNull() }.takeIf { it.size == 2 }?.let { it[0] * 60 + it[1] }
+    /** A window that passes midnight belongs to the day it started on. */
+    fun inWindow(r: Rule, now: Int, day: Int): Boolean {
+        val a = minutes(r.from) ?: return true; val b = minutes(r.to) ?: return true
+        val before = (day + 5) % 7 + 1
+        return if (a < b) now in a until b && day in r.days else (now >= a && day in r.days) || (now < b && before in r.days)
+    }
+
+    private val openedAt = HashMap<Long, Long>()
+    /** Rules that open apps could set each other off for ever, so each one rests after running. */
+    private fun appOpened(key: String) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        fire("app") { r -> (r.arg == key && r.act != Act("app", key) && now - (openedAt[r.id] ?: -60000) > 15000).also { if (it) openedAt[r.id] = now } }
+    }
+
+    private var wifi = false
+    /** Only whether there is Wi-Fi. Its name would need location access. */
+    private fun watchWifi() = runCatching {
+        val m = app.getSystemService(android.net.ConnectivityManager::class.java) ?: return@runCatching
+        fun on(n: android.net.Network?) = m.getNetworkCapabilities(n)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+        wifi = on(m.activeNetwork)
+        fun set(v: Boolean) { scope.launch { if (v != wifi) { wifi = v; fire(if (v) "wifi" else "wifi_off") } } }
+        m.registerNetworkCallback(android.net.NetworkRequest.Builder().addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI).build(), object : android.net.ConnectivityManager.NetworkCallback() {
+            private val seen = java.util.Collections.synchronizedSet(HashSet<android.net.Network>())
+            override fun onAvailable(n: android.net.Network) { seen += n; set(true) }
+            override fun onLost(n: android.net.Network) { seen -= n; set(seen.isNotEmpty()) }
+        })
+    }
 
     // ------------------------------------------------------------ first run
 

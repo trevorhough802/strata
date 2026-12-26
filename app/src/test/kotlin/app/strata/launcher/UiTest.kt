@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -206,6 +207,61 @@ class UiTest {
         }; settle(); shot("26-widgets-new")
         rule.runOnUiThread { Core.setMeta(key("Phone")) { it.copy(distracting = true) }; Core.startFocus(25) }; settle(); shot("27-focus-on")
         rule.runOnUiThread { Ui.open(Ui.Sheet.Focus) }; shot("28-focus-sheet"); rule.runOnUiThread { Core.endFocus() }
+    }
+
+    @Test fun radialMenuOpensUnderTwoFingersAndRuns() {
+        start(); val a = Ui.root.center - Offset(80f, 0f); val b = a + Offset(160f, 0f)
+        rule.onRoot().performTouchInput { down(0, a); down(1, b); advanceEventTime(60); up(0); up(1) }; settle()
+        assertTrue(Ui.pie != null); shot("29-pie"); rule.onNodeWithContentDescription("Scenes").assertDoesNotExist()
+        rule.onNodeWithText("App drawer").performClick(); settle(); assertTrue(Ui.pie == null); assertTrue(Ui.drawer.value > .9f)
+        rule.runOnUiThread { Ui.closeAll(); Prefs.gLong.set(Act("pie")) }; settle()
+        // Holding opens it, and lifting on a choice runs it: control panel is on the right-hand lower side.
+        val at = rule.runOnUiThread<Offset> { Core.commit(Core.layout.copy(pages = listOf(Page(9, emptyList())))); Ui.root.center }; settle()
+        rule.onRoot().performTouchInput { down(at); advanceEventTime(900); move() }; settle(); assertTrue("held", Ui.pie != null)
+        rule.onRoot().performTouchInput { moveTo(at + Offset(0f, 150f)); advanceEventTime(50); moveTo(at + Offset(0f, 260f)) }; settle()
+        rule.onRoot().performTouchInput { up() }; settle(); assertTrue(Ui.pie == null); assertEquals(Ui.Sheet.Scenes, Ui.sheets.lastOrNull())
+    }
+
+    @Test fun letterStripFindsApps() {
+        start(); rule.runOnUiThread { Prefs.strip.set("Right") }; settle()
+        val m = rule.onNodeWithContentDescription("Apps starting with M").fetchSemanticsNode().boundsInRoot.center
+        rule.onRoot().performTouchInput { down(m + Offset(0f, 120f)); moveTo(m) }; settle(); assertEquals('M', Ui.letter); shot("30-strip")
+        rule.onRoot().performTouchInput { up() }; settle(); assertEquals('M', Ui.letter)
+        rule.runOnUiThread { assertTrue(Ui.back()) }; settle(); assertTrue(Ui.letter == null)
+    }
+
+    @Test fun looksKeepLayoutAndGestures() {
+        start(); val before = Core.layout
+        rule.runOnUiThread { Prefs.palette.set("Cinnabar"); Core.saveLook("Red"); Prefs.gUp.set(Act("torch")); Prefs.palette.set("Azurite"); Actions.run(Act("look", Core.looks[0].id), Core.app) }; settle()
+        assertEquals("Cinnabar", Prefs.palette()); assertEquals(Act("torch"), Prefs.gUp()); assertEquals(before, Core.layout)
+        val back = Core.json.decodeFromString(SaveFile.serializer(), Core.exportJson()); assertEquals("Red", back.looks.single().name)
+        rule.runOnUiThread { Ui.open(Ui.Sheet.Looks) }; settle(); shot("31-looks"); rule.runOnUiThread { Ui.closeAll(); Ui.toastText = null }
+        repeat(6) { n -> rule.runOnUiThread { Core.applyLook(Looks.surprise(Prefs.snapshot(), kotlin.random.Random(n + 4))) }; settle(); println("LOOK $n ${Prefs.iconStyle()} ${Prefs.palette()}"); shot("32-surprise-$n") }
+        rule.runOnUiThread { Core.undo() }
+    }
+
+    @Test fun searchActsOnApps() {
+        start(); rule.runOnUiThread { Ui.openSearch("hide weather") }; settle(); rule.onNodeWithText("Hide Weather").assertExists(); shot("33-verbs")
+        rule.onNodeWithText("Hide Weather").performClick(); settle(); assertTrue(Core.meta[key("Weather")]!!.hidden)
+        rule.runOnUiThread { Ui.openSearch("edit bank") }; settle(); rule.onNodeWithText("Edit Bank").performClick(); settle(); assertEquals(Ui.Sheet.EditApp(key("Bank")), Ui.sheets.last())
+    }
+
+    @Test fun appOpenedRuleRunsOnceAndNeverLoops() {
+        start(); rule.runOnUiThread { Core.saveRules(listOf(Rule(1, "app", key("Maps"), act = Act("mode")), Rule(2, "app", key("Bank"), act = Act("app", key("Bank"))))); val d = Ui.dark
+            Core.recordLaunch(key("Maps")); Core.recordLaunch(key("Maps")); assertEquals(if (d) "Light" else "Dark", Prefs.mode()); Core.recordLaunch(key("Bank")) }
+        rule.runOnUiThread { Core.saveRules(listOf(Rule(1, "app", key("Maps"), act = Act("mode"), from = "09:00", to = "17:00"))); Ui.open(Ui.Sheet.Rules) }; settle(); shot("34-rule-window")
+        rule.runOnUiThread { Ui.closeAll(); Ui.open(Ui.Sheet.Cleanup) }; settle(); shot("35-cleanup")
+    }
+
+    @Test fun peopleMoonAndFriendsRender() {
+        start()
+        rule.runOnUiThread {
+            fun b(n: String, x: Int, y: Int, w: Int, h: Int, vararg o: Pair<String, String>) = Item(Core.newId(), Kind.BUILTIN, x, y, w, h, builtin = n, opts = mapOf(*o))
+            Core.commit(Core.layout.copy(pages = listOf(Page(9, listOf(b("people", 0, 0, 5, 1, "people" to "Alex Kim|1\nBo|2\nChris Lee|3\nDana|4"), b("moon", 0, 1, 2, 2), b("counter", 2, 1, 2, 2, "n" to "5", "day" to java.time.LocalDate.now().toString()), b("progress", 0, 3, 3, 2), b("links", 3, 3, 2, 2, "links" to "News | example.com\nhttps://www.wikipedia.org"), b("stopwatch", 0, 5, 3, 1, "had" to "83000"))))))
+        }; settle(); shot("36-widgets-more")
+        val n = Core.layout.allItems().first { it.builtin == "counter" }
+        rule.onNodeWithContentDescription("One less").performClick(); settle(); assertEquals("4", Core.layout.find(n.id)!!.opts["n"])
+        val w = Core.layout.allItems().first { it.builtin == "stopwatch" }; rule.runOnUiThread { app.strata.launcher.ui.toggleWatch(w); Thread.sleep(30); app.strata.launcher.ui.toggleWatch(Core.layout.find(w.id)!!) }; assertTrue(Core.layout.find(w.id)!!.opts["had"]!!.toLong() >= 83030)
     }
 
     @Test fun flickWithDroppedFramesIsNotATap() {

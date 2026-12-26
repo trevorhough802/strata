@@ -157,11 +157,15 @@ object IconRenderer {
                     "Mono" -> ColorMatrix().apply { setSaturation(0f) }
                     "Tint" -> ColorMatrix().apply {
                         setSaturation(0f)
-                        val k = .85f
+                        val r = Color.red(spec.fg) / 255f; val g = Color.green(spec.fg) / 255f; val b = Color.blue(spec.fg) / 255f
+                        // A dark tint colours the shadows and leaves highlights light, so the drawing never disappears.
+                        val deep = IconRenderer.luma(spec.fg) < .4f; val k = .85f
+                        fun gain(x: Float) = if (deep) (1 - x) * .92f else x * k
+                        fun base(x: Float) = if (deep) x * 255 else 255 * (1 - k) * .3f
                         postConcat(ColorMatrix(floatArrayOf(
-                            Color.red(spec.fg) / 255f * k, 0f, 0f, 0f, 255 * (1 - k) * .3f,
-                            0f, Color.green(spec.fg) / 255f * k, 0f, 0f, 255 * (1 - k) * .3f,
-                            0f, 0f, Color.blue(spec.fg) / 255f * k, 0f, 255 * (1 - k) * .3f,
+                            gain(r), 0f, 0f, 0f, base(r),
+                            0f, gain(g), 0f, 0f, base(g),
+                            0f, 0f, gain(b), 0f, base(b),
                             0f, 0f, 0f, 1f, 0f)))
                     }
                     else -> null

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -169,7 +168,7 @@ fun Drawer() {
         }
     }
     Box(Modifier.fillMaxSize().background(p.bg.copy(alpha = Prefs.drawerAlpha.f)).nestedScroll(nested)) {
-        Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().keyboardPadding()) {
             if (Prefs.drawerSearch eq "Top") bar()
             if (tabs.size > 1 && query.isBlank()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp)) { tabs.forEach { Chip(it, it == tab) { tab = it } } }
             Box(Modifier.weight(1f)) {
