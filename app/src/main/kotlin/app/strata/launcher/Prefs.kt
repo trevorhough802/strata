@@ -110,6 +110,7 @@ object Prefs {
     val iconPack = text("icons.pack", "", "Icon pack", "Any ADW or Nova compatible pack")
     val maskPack = bool("icons.maskPack", false, "Reshape pack icons", "Cut icon pack icons to your shape").whenever { iconPack.value.isNotEmpty() }
     val maskLegacy = bool("icons.maskLegacy", true, "Reshape legacy icons", "Put old-style icons on a plate")
+    val liveIcons = bool("icons.live", true, "Live clock and calendar", "Their icons show the real time and date")
     init { group("Fine tuning") }
     val iconZoom = int("icons.zoom", 100, 70..150, "%", "Artwork zoom", "Scales the art inside its shape")
     val iconSat = int("icons.saturation", 100, 0..200, "%", "Saturation")

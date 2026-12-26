@@ -119,6 +119,11 @@ fun SheetHost() {
                     Ui.Sheet.Rules -> RulesSheet()
                     Ui.Sheet.Wallpaper -> WallpaperLab.Sheet()
                     Ui.Sheet.Control -> Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) { ControlPanel() }
+                    Ui.Sheet.Macros -> MacrosSheet()
+                    is Ui.Sheet.EditMacro -> EditMacroSheet(s.id)
+                    Ui.Sheet.Drawings -> DrawingsSheet()
+                    Ui.Sheet.Focus -> FocusSheet()
+                    Ui.Sheet.Backups -> BackupsSheet()
                     Ui.Sheet.Hidden -> HiddenSheet()
                     is Ui.Sheet.EditApp -> EditAppSheet(s.key)
                     is Ui.Sheet.EditItem -> EditItemSheet(s.id)
@@ -134,17 +139,17 @@ fun SheetHost() {
 }
 
 @Composable
-private fun Title(s: String, sub: String = "", trailing: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().padding(20.dp, 2.dp, 12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+internal fun Title(s: String, sub: String = "", trailing: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().padding(20.dp, 2.dp, 12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) { Txt(s, size = 21, weight = 650); if (sub.isNotEmpty()) Txt(sub, size = 13, color = LocalPal.current.dim) }
     trailing()
 }
 @Composable
-private fun Body(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) = Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp, 0.dp, 20.dp, 28.dp), content = content)
+internal fun Body(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) = Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp, 0.dp, 20.dp, 28.dp), content = content)
 
 // ---------------------------------------------------------------- editors
 
 @Composable
-private fun ActRow(title: String, a: Act, set: (Act) -> Unit) = Line(title, onClick = { Ui.open(Ui.Sheet.PickAction(title, a, set)) }) { Txt(if (a.isNone) "None" else Actions.title(a), size = 13, color = if (a.isNone) LocalPal.current.dim else LocalPal.current.accent, lines = 1) }
+internal fun ActRow(title: String, a: Act, set: (Act) -> Unit) = Line(title, onClick = { Ui.open(Ui.Sheet.PickAction(title, a, onPick = set)) }) { Txt(if (a.isNone) "None" else Actions.title(a), size = 13, color = if (a.isNone) LocalPal.current.dim else LocalPal.current.accent, lines = 1) }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -167,6 +172,10 @@ private fun EditAppSheet(k: String) {
         Line("Lock", "Ask for your screen lock when opened from Strata") { Toggle(m.locked, "Lock") { v -> if (v) Core.setMeta(k) { it.copy(locked = true) } else Ui.unlock("Remove lock") { Core.setMeta(k) { it.copy(locked = false) } } } }
         Txt("Pause before opening", Modifier.padding(top = 10.dp)); Txt(if (m.pause == 0) "Off" else "${m.pause} seconds to change your mind", size = 12, color = LocalPal.current.dim)
         Ruler(m.pause, 0..30, "Pause before opening") { v -> Core.setMeta(k) { it.copy(pause = v) } }
+        Txt("Daily limit", Modifier.padding(top = 10.dp)); Txt(if (m.limit == 0) "Off" else "Asks before going past ${m.limit} minutes", size = 12, color = LocalPal.current.dim)
+        Ruler(m.limit / 5, 0..48, "Daily limit") { v -> Core.setMeta(k) { it.copy(limit = v * 5) } }
+        if (m.limit > 0 && !Ui.homeResumed.let { app.strata.launcher.Device.usageGranted() }) Line("Allow usage access", "The limit cannot work without it", onClick = { Ui.ask(Ui.Grant.USAGE) })
+        Line("Distracting", "Held back during a focus session") { Toggle(m.distracting, "Distracting") { v -> Core.setMeta(k) { it.copy(distracting = v) } } }
         Label("Gestures on this icon")
         ActRow("Swipe up", m.swipeUp) { v -> Core.setMeta(k) { it.copy(swipeUp = v) } }
         ActRow("Swipe down", m.swipeDown) { v -> Core.setMeta(k) { it.copy(swipeDown = v) } }
@@ -270,7 +279,7 @@ private fun PickActionSheet(s: Ui.Sheet.PickAction) {
     fun done(a: Act) { Ui.closeSheet(); s.onPick(a) }
     Title(s.title)
     BoxField(q, "Search actions", Modifier.padding(horizontal = 20.dp)) { q = it }
-    val l = Actions.all.filter { q.isBlank() || SearchEngine.score(q, it.title) > 0 || it.words.contains(q.trim(), true) }
+    val l = Actions.all.filter { it.id != "wait" || s.steps }.filter { q.isBlank() || SearchEngine.score(q, it.title) > 0 || it.words.contains(q.trim(), true) }
     LazyColumn(Modifier.height(460.dp), contentPadding = PaddingValues(20.dp, 0.dp, 20.dp, 20.dp)) {
         l.groupBy { it.group }.forEach { (g, items) ->
             item(g) { Label(g) }
@@ -279,11 +288,14 @@ private fun PickActionSheet(s: Ui.Sheet.PickAction) {
                     when (a.arg) {
                         "app" -> Ui.open(Ui.Sheet.PickApps("Open which app?", listOf(s.current.arg), true) { k -> done(Act("app", k.first())) })
                         "text" -> Ui.open(Ui.Sheet.Prompt("Link", "example.com or a deep link", if (s.current.id == a.id) s.current.arg else "") { t -> done(Act(a.id, t.trim())) })
-                        "number" -> Ui.open(Ui.Sheet.Prompt("Minutes", "5", if (s.current.id == a.id) s.current.arg else "5") { t -> done(Act(a.id, (t.trim().toIntOrNull() ?: 5).coerceIn(1, 1440).toString())) })
+                        "number" -> { val d = if (a.id == "focus") "25" else "5"; Ui.open(Ui.Sheet.Prompt("Minutes", d, if (s.current.id == a.id) s.current.arg else d) { t -> done(Act(a.id, (t.trim().toIntOrNull() ?: d.toInt()).coerceIn(1, 1440).toString())) }) }
+                        "wait" -> Ui.open(Ui.Sheet.Prompt("Seconds", "1", if (s.current.id == a.id) s.current.arg else "1") { t -> done(Act(a.id, "${(t.trim().toFloatOrNull() ?: 1f).coerceIn(.1f, 60f)}".removeSuffix(".0"))) })
+                        "macro" -> when (Core.macros.size) { 0 -> Ui.open(Ui.Sheet.Macros); 1 -> done(Act("macro", Core.macros[0].id)); else -> Ui.toast("Pick a macro below") }
                         "scene" -> when (Core.scenes.size) { 0 -> Ui.toast("Save a scene first"); 1 -> done(Act("scene", Core.scenes[0].id)); else -> Ui.toast("Pick a scene below") }
                         else -> done(Act(a.id))
                     }
                 }) { if (a.id == s.current.id) Ico(Icons.Rounded.Check, "Current", tint = LocalPal.current.accent) }
+                if (a.arg == "macro" && Core.macros.size > 1) Chips(Core.macros.map { it.name }.distinct(), Core.macros.firstOrNull { s.current.id == "macro" && it.id == s.current.arg }?.name ?: "") { n -> done(Act("macro", Core.macros.first { it.name == n }.id)) }
                 if (a.arg == "scene" && Core.scenes.size > 1) Chips(Core.scenes.map { it.name }, Core.scenes.firstOrNull { s.current.id == "scene" && it.id == s.current.arg }?.name ?: "") { n -> done(Act("scene", Core.scenes.first { it.name == n }.id)) }
             }
         }
@@ -296,7 +308,7 @@ private fun PickAppsSheet(s: Ui.Sheet.PickApps) {
     val on = remember { mutableStateListOf<String>().apply { addAll(s.selected) } }
     Title(s.title) { if (!s.single) Btn(if (on.isEmpty()) "Done" else "Done (${on.size})", primary = true) { Ui.closeSheet(); s.onPick(on.toList()) } }
     BoxField(q, "Search apps", Modifier.padding(horizontal = 20.dp)) { q = it }
-    val l = Core.visibleApps().filter { q.isBlank() || SearchEngine.score(q, it.label) > 0 }
+    val l = (if (s.all) Core.apps else Core.visibleApps()).filter { q.isBlank() || SearchEngine.score(q, it.label) > 0 }
     LazyVerticalGrid(GridCells.Fixed(if (textOnly) 2 else 5), Modifier.height(460.dp), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items(l, { it.key }) { a ->
             Box(Modifier.tap(a.label) { if (s.single) { Ui.closeSheet(); s.onPick(listOf(a.key)) } else if (!on.remove(a.key)) on += a.key }, Alignment.Center) {
@@ -340,7 +352,7 @@ private fun ColorSheet(s: Ui.Sheet.PickColor) {
 @Composable
 private fun HiddenSheet() {
     val l = Core.hiddenApps()
-    Title("Hidden apps", if (l.isEmpty()) "Hold any app in the drawer and choose Hide" else "Hold one to bring it back")
+    Title("Hidden apps", if (l.isEmpty()) "Hold any app in the drawer and choose Hide" else "Hold one to bring it back") { Btn("Choose") { Ui.open(Ui.Sheet.PickApps("Hide which apps?", l.map { it.key }, false, true) { on -> Core.setMetas(Core.apps.map { it.key }) { k, m -> m.copy(hidden = k in on) } }) } }
     LazyVerticalGrid(GridCells.Fixed(if (textOnly) 2 else 5), Modifier.heightIn(min = 120.dp, max = 460.dp), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(l, { it.key }) { a -> AppTouch(a) { AppCell(a, 52.dp, true) } } }
 }
 
@@ -424,7 +436,7 @@ private fun ScenesSheet() {
     }
 }
 
-private val triggers = linkedMapOf("time" to "At a time", "charging" to "Charger connected", "unplugged" to "Charger removed", "battery" to "Battery falls to", "headphones" to "Headphones connected", "headphones_off" to "Headphones removed")
+private val triggers = linkedMapOf("time" to "At a time", "charging" to "Charger connected", "unplugged" to "Charger removed", "battery" to "Battery falls to", "battery_up" to "Battery rises to", "saver" to "Battery saver on", "saver_off" to "Battery saver off", "unlock" to "Phone unlocked", "headphones" to "Headphones connected", "headphones_off" to "Headphones removed")
 
 @Composable
 private fun RulesSheet() {
@@ -437,14 +449,14 @@ private fun RulesSheet() {
             key(r.id) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).panel(color = p.raised, alpha = 1f).padding(14.dp), Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) { Txt("When", Modifier.weight(1f), 13, p.dim); Toggle(r.enabled, "Enabled") { save(r.copy(enabled = it)) }; IconBtn(Icons.Rounded.Delete, "Delete rule") { Core.saveRules(Core.rules - r) } }
-                    Chips(triggers.values.toList(), triggers[r.trigger] ?: "") { n -> val t = triggers.entries.first { it.value == n }.key; save(r.copy(trigger = t, arg = when (t) { "time" -> "22:00"; "battery" -> "20"; else -> "" })) }
+                    Chips(triggers.values.toList(), triggers[r.trigger] ?: "") { n -> val t = triggers.entries.first { it.value == n }.key; save(r.copy(trigger = t, arg = when (t) { "time" -> "22:00"; "battery" -> "20"; "battery_up" -> "80"; else -> "" })) }
                     if (r.trigger == "time") {
                         val (h, m) = r.arg.split(":").let { (it.getOrNull(0)?.toIntOrNull() ?: 22) to (it.getOrNull(1)?.toIntOrNull() ?: 0) }
                         Txt("%02d:%02d".format(h, m), size = 26, data = true, weight = 600)
                         Ruler(h, 0..23, "Hour") { save(r.copy(arg = "%02d:%02d".format(java.util.Locale.US, it, m))) }; Ruler(m, 0..59, "Minute") { save(r.copy(arg = "%02d:%02d".format(java.util.Locale.US, h, it))) }
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { "MTWTFSS".forEachIndexed { i, d -> val on = i + 1 in r.days; Box(Modifier.size(34.dp).background(if (on) p.accent else p.surface, CircleShape).tap(listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")[i]) { save(r.copy(days = if (on) r.days - (i + 1) else r.days + (i + 1))) }, Alignment.Center) { Txt("$d", size = 13, color = if (on) p.onAccent else p.dim, weight = 600) } } }
                     }
-                    if (r.trigger == "battery") { Txt("${r.arg}%", size = 22, data = true); Ruler(r.arg.toIntOrNull() ?: 20, 5..95, "Battery level") { save(r.copy(arg = "$it")) } }
+                    if (r.trigger.startsWith("battery")) { Txt("${r.arg}%", size = 22, data = true); Ruler(r.arg.toIntOrNull() ?: 20, 5..95, "Battery level") { save(r.copy(arg = "$it")) } }
                     Row(Modifier.fillMaxWidth().tap("Choose action") { Ui.open(Ui.Sheet.PickAction("Then do", r.act) { a -> save((Core.rules.firstOrNull { it.id == r.id } ?: r).copy(act = a)) }) }, Arrangement.SpaceBetween, Alignment.CenterVertically) { Txt("Then", size = 13, color = p.dim); Txt(Actions.title(r.act), size = 15, color = p.accent, weight = 600) }
                 }
             }

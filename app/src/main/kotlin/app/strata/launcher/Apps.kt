@@ -100,6 +100,7 @@ object Apps {
     private fun resolve(app: AppInfo, meta: AppMeta?, spec: IconSpec): Pair<Drawable, Boolean> {
         meta?.icon?.takeIf { it.isNotEmpty() }?.let { custom(it) }?.let { return it to true }
         if (spec.pack.isNotEmpty()) IconPacks.get(spec.pack)?.iconFor(app.component, spec.day)?.let { return it to true }
+        if (meta?.rawIcon != true) LiveIcons.of(app.pkg)?.let { return it to false }
         val d = app.info?.getIcon(ctx.resources.displayMetrics.densityDpi.coerceAtLeast(480)) ?: ctx.packageManager.defaultActivityIcon
         return d to false
     }

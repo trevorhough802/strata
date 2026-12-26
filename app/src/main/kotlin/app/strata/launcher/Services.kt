@@ -16,6 +16,7 @@ import android.view.accessibility.AccessibilityEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.strata.launcher.ui.Ui
 
 data class Note(val key: String, val title: String, val text: String, val time: Long, val clearable: Boolean)
 data class Media(val title: String, val artist: String, val art: Bitmap?, val playing: Boolean, val pkg: String, val duration: Long, val controller: MediaController?)
@@ -23,6 +24,8 @@ data class Media(val title: String, val artist: String, val art: Bitmap?, val pl
 /** Feeds badges, the notification list in app menus, and now-playing. Nothing read here is stored. */
 class Notes : NotificationListenerService() {
     companion object {
+        /** Opens a notification, through the app's lock if it has one. */
+        fun openGuarded(app: AppInfo, key: String) = Actions.guard(app) { if (open(key)) Ui.launched() else Ui.toast("Could not open that") }
         /** "pkg#userSerial" to its notifications. */
         var active by mutableStateOf<Map<String, List<Note>>>(emptyMap())
         var media by mutableStateOf<Media?>(null)

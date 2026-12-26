@@ -31,7 +31,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Refresh
@@ -198,10 +201,14 @@ private fun StartSection() {
         Label("More")
         Line("Scenes", "Save whole setups and switch between them", Icons.Rounded.Layers, onClick = { Ui.open(Ui.Sheet.Scenes) })
         Line("Automation", "Run actions on a schedule, when charging, and more", Icons.Rounded.AutoAwesome, onClick = { Ui.open(Ui.Sheet.Rules) })
+        Line("Macros", "Several actions from one gesture", ActionIcons.bolt, onClick = { Ui.open(Ui.Sheet.Macros) })
+        Line("Drawn gestures", "Draw a letter to run anything", Icons.Rounded.Gesture, onClick = { Ui.open(Ui.Sheet.Drawings) })
+        Line("Focus and limits", "Hold back distracting apps", Icons.Rounded.Timer, onClick = { Ui.open(Ui.Sheet.Focus) })
         Line("Wallpaper lab", "Generate one in your colours", Icons.Rounded.Wallpaper, onClick = { Ui.open(Ui.Sheet.Wallpaper) })
         Label("Share and back up")
         Line("Copy theme code", "Your look as a short text, without your apps", Icons.Rounded.ContentCopy, onClick = { c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Strata theme", Core.themeCode())); Ui.toast("Theme code copied") })
         Line("Paste theme code", "", Icons.Rounded.ContentPaste, onClick = { Ui.open(Ui.Sheet.Prompt("Theme code", "strata1:…", "") { Ui.toast(if (Core.applyThemeCode(it)) "Theme applied" else "That is not a valid theme code", undo = true) }) })
+        Line("Time machine", "Go back to how things were on another day", Icons.Rounded.History, onClick = { Ui.open(Ui.Sheet.Backups) })
         Line("Save a backup", "Everything, as one file", Icons.Rounded.Upload, onClick = { a?.exportBackup() })
         Line("Restore a backup", "", Icons.Rounded.Download, onClick = { a?.importBackup { Ui.toast(if (Core.importJson(it)) "Backup restored" else "That is not a Strata backup", undo = true) } })
         Line("Reset the look", "Every setting back to default. Your layout stays", Icons.Rounded.Refresh, onClick = { Core.applyPrefs(emptyMap()); Ui.toast("Look reset", undo = true) })

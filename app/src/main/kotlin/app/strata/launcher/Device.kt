@@ -29,6 +29,7 @@ object Device {
             "media" -> Notes.media?.title.orEmpty(); "artist" -> Notes.media?.artist.orEmpty()
             "notifications" -> "${Notes.active.values.sumOf { it.size }}"; "apps" -> "${Core.apps.size}"
             "greeting" -> when (cal.get(Calendar.HOUR_OF_DAY)) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; in 18..22 -> "Good evening"; else -> "Good night" }
+            "focus" -> "${Core.focusLeft}"
             "day" -> "${cal.get(Calendar.DAY_OF_YEAR)}"; "week" -> "${cal.get(Calendar.WEEK_OF_YEAR)}"; "hour" -> "${cal.get(Calendar.HOUR_OF_DAY)}"
             else -> null
         }
@@ -51,6 +52,8 @@ object Device {
         val m = c.getSystemService(UsageStatsManager::class.java).queryAndAggregateUsageStats(from, System.currentTimeMillis())
         return Core.apps.filter { !it.work }.distinctBy { it.pkg }.mapNotNull { a -> m[a.pkg]?.totalTimeInForeground?.let { (it / 60000).toInt() }?.takeIf { it > 0 }?.let { a to it } }.sortedByDescending { it.second }
     }
+
+    fun minutesToday(a: AppInfo): Int = if (!usageGranted()) 0 else screenTime().firstOrNull { it.first.pkg == a.pkg }?.second ?: 0
 
     data class Person(val name: String, val lookup: android.net.Uri, val phone: String?)
     fun contacts(q: String): List<Person> = runCatching {

@@ -68,6 +68,7 @@ import app.strata.launcher.Apps
 import app.strata.launcher.Core
 import app.strata.launcher.Item
 import app.strata.launcher.Kind
+import app.strata.launcher.LiveIcons
 import app.strata.launcher.Notes
 import app.strata.launcher.Prefs
 import app.strata.launcher.Shapes
@@ -125,12 +126,15 @@ fun Modifier.itemTouch(label: String, onTap: () -> Unit, onLong: () -> Unit, onD
 
 @Composable
 fun AppIcon(app: AppInfo, size: Dp, modifier: Modifier = Modifier) {
-    val spec = LocalIcons.current
+    val base = LocalIcons.current
+    // A clock face is a new picture every minute; everything else at most daily.
+    val spec = if (base.live && LiveIcons.isClock(app.pkg)) base.copy(day = 1000 + (Core.minute / 60000 % 1440).toInt()) else base
     val px = with(LocalDensity.current) { size.roundToPx() }.coerceAtLeast(8)
     val meta = Core.meta[app.key]
-    var bmp by remember(app.key, spec, px, meta?.icon, meta?.rawIcon) { mutableStateOf(Apps.cached(app.key, spec, px)) }
-    LaunchedEffect(app.key, spec, px, meta?.icon, meta?.rawIcon) { if (bmp == null) bmp = Apps.icon(app, spec, px) }
-    Box(modifier.size(size), Alignment.Center) { bmp?.let { Image(it, null, Modifier.size(size), alpha = Prefs.iconAlpha.f) } }
+    // Keep the old face until the next is drawn, so a ticking clock never blinks.
+    var bmp by remember(app.key, base, px, meta?.icon, meta?.rawIcon) { mutableStateOf(Apps.cached(app.key, spec, px)) }
+    LaunchedEffect(app.key, spec, px, meta?.icon, meta?.rawIcon) { Apps.icon(app, spec, px)?.let { bmp = it } }
+    Box(modifier.size(size), Alignment.Center) { bmp?.let { Image(it, null, Modifier.size(size), alpha = Prefs.iconAlpha.f * if (Core.heldBack(app.key)) .28f else 1f) } }
 }
 
 @Composable
@@ -158,7 +162,7 @@ fun NameLabel(text: String, modifier: Modifier = Modifier, onWallpaper: Boolean 
 @Composable
 fun AppCell(app: AppInfo, icon: Dp, label: Boolean, modifier: Modifier = Modifier, onWallpaper: Boolean = false) {
     val meta = Core.meta[app.key]
-    val n = Notes.countFor(app)
+    val n = if (Core.heldBack(app.key)) 0 else Notes.countFor(app)
     if (textOnly) return Box(modifier.padding(horizontal = 6.dp), Alignment.CenterStart) {
         NameLabel(app.label + if (n > 0) "  •" else "", onWallpaper = onWallpaper, align = TextAlign.Start)
     }
@@ -219,7 +223,7 @@ fun actionIcon(a: Act): ImageVector =
     when (a.id) {
         "drawer" -> ActionIcons.apps; "search", "palette" -> ActionIcons.search; "torch" -> ActionIcons.torch; "lock" -> ActionIcons.lock; "studio" -> ActionIcons.tune
         "scene", "scenes", "scene_next" -> ActionIcons.layers; "url" -> ActionIcons.link; "play", "next", "prev" -> ActionIcons.play; "mode" -> ActionIcons.contrast
-        "undo" -> ActionIcons.undo; "camera" -> ActionIcons.camera; "power" -> ActionIcons.power; "timer", "alarm" -> ActionIcons.timer; "control" -> ActionIcons.dash
+        "undo" -> ActionIcons.undo; "camera" -> ActionIcons.camera; "power" -> ActionIcons.power; "timer", "alarm", "focus", "focus_end", "focus_setup", "wait" -> ActionIcons.timer; "control" -> ActionIcons.dash
         else -> ActionIcons.bolt
     }
 

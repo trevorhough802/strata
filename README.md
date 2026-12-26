@@ -6,21 +6,21 @@ An Android home screen for people who want to control all of it. Android 8.0 and
 
 **Home.** Free grid with live drag preview, folders, smart folders that fill themselves, widget stacks, multi-select, page overview, ten page transitions, optional looping, multi-page dock, Today page and app library page. Every layout change can be undone and redone.
 
-**Icons.** 15 shapes and nine styles (original, themed, glass, duotone, wireframe, text only and more) applied to any app, with icon pack support, per-app icons and names.
+**Icons.** 15 shapes and nine styles (original, themed, glass, duotone, wireframe, text only and more) applied to any app, with icon pack support, per-app icons and names. Clock and calendar icons show the real time and date in every style.
 
 **App drawer.** Grid, list, pages, library or words. Tags, categories, hidden apps, fast scroll.
 
-**Search.** Apps, shortcuts, contacts, launcher actions, launcher settings, Android settings, calculator, unit conversion and web prefixes, all from one field.
+**Search.** Apps, shortcuts, contacts, launcher actions, launcher settings, Android settings, calculator, unit conversion and web prefixes, all from one field. Typed commands act at once: `timer 10`, `alarm 7:30`, `focus 25`, `todo buy milk`, `note …`, `days until 25 dec`, `roll 2d6`.
 
-**Gestures.** One- and two-finger swipes, pinch, spread, rotate, double tap, and gestures on individual icons. Each can run any launcher action.
+**Gestures.** One- and two-finger swipes, pinch, spread, rotate, double tap, and gestures on individual icons. Each can run any launcher action. **Macros** run several in order, with waits. **Drawn gestures** run anything from a letter or shape you draw.
 
-**Widgets.** Any Android widget, plus 15 built in. The Template widget has its own small formula language for live text and gauges.
+**Widgets.** Any Android widget, plus 20 built in, among them a checklist, habit tracker, world clock, focus timer and notification list. The Template widget has its own small formula language for live text and gauges.
 
-**Scenes and automation.** A scene is a whole home screen. Switch by gesture, or on time, charger, battery level or headphones.
+**Scenes and automation.** A scene is a whole home screen. Switch by gesture, or on time, unlock, charger, battery level, battery saver or headphones.
 
-**Focus and privacy.** Lock an app behind your screen lock, hide it, or add a pause before it opens. The lock applies to apps opened from Strata, not from elsewhere in Android.
+**Focus and privacy.** Lock an app behind your screen lock, hide it, or add a pause before it opens. Focus sessions hold back the apps you call distracting, and daily limits ask before you go past them. All of this applies to apps opened from Strata, not from elsewhere in Android.
 
-**Studio.** 120 settings, searchable and previewed live, six complete starting looks, theme codes you can paste to share, and backup to a file.
+**Studio.** 121 settings, searchable and previewed live, six complete starting looks, theme codes you can paste to share, and backup to a file. **Time machine** keeps a copy for each of the last days you changed something, so you can go back.
 
 ## Install
 
@@ -38,7 +38,7 @@ Asked for only when you use the feature that needs it.
 | Notification access | Badges and the now-playing widget |
 | Accessibility service | Lock screen, recents and similar system buttons. It does not read the screen |
 | Contacts, calendar | Contact search, agenda widget |
-| Usage access | Screen time |
+| Usage access | Screen time and daily limits |
 | Modify system settings | Brightness and rotation in the control panel |
 
 There is no internet permission, so the launcher itself cannot send anything off the phone. Web searches open in your browser.

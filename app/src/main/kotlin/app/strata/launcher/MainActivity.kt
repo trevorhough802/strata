@@ -166,7 +166,7 @@ fun Root() {
     val lift by animateFloatAsState(if (live) 0f else if (Ui.editing) .46f else .5f, Motion.move(), label = "lift")
     val modal = Ui.search || Ui.overview || Ui.folder != null || Ui.menu != null || Ui.pause != null || (sheet != null && !live)
     val haze by animateFloatAsState(if (modal) 1f else 0f, Motion.fade(), label = "haze")
-    val covered by remember { derivedStateOf { Ui.drawer.value > .99f || Ui.search || Ui.folder != null || Ui.menu != null || Ui.overview || Ui.pause != null || (Ui.sheets.isNotEmpty() && Ui.sheets.last() !is Ui.Sheet.Studio) } }
+    val covered by remember { derivedStateOf { Ui.drawer.value > .99f || Ui.search || Ui.folder != null || Ui.menu != null || Ui.overview || Ui.pause != null || Ui.pad != null || (Ui.sheets.isNotEmpty() && Ui.sheets.last() !is Ui.Sheet.Studio) } }
     Backdrop12 { maxOf(haze, if (Ui.drawer.value > 0) Ui.drawer.value else 0f) }
 
     Box(Modifier.fillMaxSize().onSizeChanged { Ui.root = Rect(Offset.Zero, Size(it.width.toFloat(), it.height.toFloat())) }.rootTouch { Actions.run(it, c) }) {
@@ -194,6 +194,7 @@ fun Root() {
         if (Ui.search) SearchView()
         Ui.menu?.let { MenuView(it) }
         SheetHost()
+        Ui.pad?.let { app.strata.launcher.ui.Pad(it) }
         DragLayer()
         Ui.pause?.let { PauseView(it) }
         Ui.grant?.let { GrantView(it) }

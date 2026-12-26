@@ -86,7 +86,7 @@ data class Opt(val key: String, val title: String, val default: String, val choi
 
 class Builtin(val id: String, val name: String, val desc: String, val w: Int, val h: Int, val opts: List<Opt> = emptyList(), val plain: Boolean = false, val body: @Composable (Item) -> Unit)
 
-private fun Item.opt(k: String) = opts[k] ?: Builtins.byId[builtin]?.opts?.firstOrNull { it.key == k }?.default.orEmpty()
+internal fun Item.opt(k: String) = opts[k] ?: Builtins.byId[builtin]?.opts?.firstOrNull { it.key == k }?.default.orEmpty()
 private val yesNo = listOf("On", "Off")
 private val bg = Opt("bg", "Background", "Panel", listOf("Panel", "None"))
 
@@ -106,6 +106,11 @@ object Builtins {
             Builtin("countdown", "Countdown", "Days until a date", 2, 2, listOf(Opt("title", "Title", "New Year"), Opt("date", "Date (YYYY-MM-DD)", "", kind = "date"), bg)) { Countdown(it) },
             Builtin("year", "Year", "Every day of the year as a dot", 4, 2, listOf(bg)) { Year() },
             Builtin("toggles", "Actions", "Buttons for any launcher action", 4, 1, listOf(Opt("a", "Actions", "torch,ringer,mode,control", kind = "actions"), bg)) { Toggles(it) },
+            Builtin("checklist", "Checklist", "Tick things off. Type “todo milk” in search to add", 4, 3, listOf(Opt("title", "Title", "To do"), Opt("items", "Items, one per line", "", kind = "long"), bg)) { ChecklistW(it) },
+            Builtin("habit", "Habit", "One tap a day, and your streak", 3, 2, listOf(Opt("name", "Habit", "Read"), bg)) { HabitW(it) },
+            Builtin("world", "World clock", "The time in cities you choose", 3, 3, listOf(Opt("cities", "Cities, separated by commas", "London, New York, Tokyo"), bg)) { WorldW(it) },
+            Builtin("focus", "Focus", "Start a session, watch it count down", 2, 2, listOf(bg)) { FocusW() },
+            Builtin("inbox", "Notifications", "Read, open and dismiss from home", 4, 3, listOf(bg)) { InboxW() },
             Builtin("search", "Search bar", "Opens search", 5, 1, emptyList(), true) { Box(Modifier.fillMaxSize(), Alignment.Center) { SearchBar() } },
             Builtin("photo", "Photo", "A picture from your gallery", 2, 2, listOf(Opt("file", "Picture", "", kind = "photo")), true) { Photo(it) },
         )
@@ -117,7 +122,7 @@ object Builtins {
 @Composable
 fun WidgetBody(i: Item, modifier: Modifier, onLong: () -> Unit) {
     when (i.kind) {
-        Kind.WIDGET -> Hosted.Show(i.widgetId, modifier, onLong)
+        Kind.WIDGET -> Hosted.Show(i, modifier, onLong)
         Kind.STACK -> {
             val s = rememberPagerState { i.stack.size }
             Box(modifier) {
@@ -143,7 +148,10 @@ private fun tapBuiltin(i: Item) {
         "system" -> Actions.open(c, Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
         "screen" -> if (!Device.usageGranted()) Ui.ask(Ui.Grant.USAGE)
         "note" -> Ui.open(Ui.Sheet.Prompt("Note", "Write anything", i.opts["text"].orEmpty(), true) { t -> Core.edit(i.id) { it.copy(opts = it.opts + ("text" to t)) } })
-        "template", "countdown", "photo", "year" -> Ui.open(Ui.Sheet.EditItem(i.id))
+        "habit" -> toggleHabit(i)
+        "focus" -> Ui.open(Ui.Sheet.Focus)
+        "inbox" -> if (!Notes.granted(c)) Ui.ask(Ui.Grant.NOTES)
+        "template", "countdown", "photo", "year", "world", "checklist" -> Ui.open(Ui.Sheet.EditItem(i.id))
         "search" -> Ui.openSearch()
     }
 }
@@ -255,7 +263,7 @@ private fun Month() = BoxWithConstraints(Modifier.fillMaxSize().padding(10.dp)) 
 }
 
 @Composable
-private fun Empty(s: String) = Box(Modifier.fillMaxSize().padding(14.dp), Alignment.Center) { Txt(s, size = 13, color = LocalPal.current.dim, align = TextAlign.Center) }
+internal fun Empty(s: String) = Box(Modifier.fillMaxSize().padding(14.dp), Alignment.Center) { Txt(s, size = 13, color = LocalPal.current.dim, align = TextAlign.Center) }
 
 @Composable
 private fun Agenda() {

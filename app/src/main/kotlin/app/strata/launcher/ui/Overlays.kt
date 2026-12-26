@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -140,7 +141,7 @@ fun MenuView(m: Ui.Menu) {
     val p = LocalPal.current
     val app = m.app; val item = m.item
     val shortcuts = remember(app?.key) { app?.let { Apps.shortcuts(it.pkg, it.user).take(5) } ?: emptyList() }
-    val notes = app?.let { Notes.active["${it.pkg}#${it.serial}"] }.orEmpty().take(3)
+    val notes = app?.let { Notes.active["${it.pkg}#${it.serial}"].orEmpty().map { n -> shown(it, n) } }.orEmpty().take(3)
     val anim = remember(m) { Animatable(.7f) }
     LaunchedEffect(m) { anim.animateTo(1f, Motion.move()) }
     fun close(f: () -> Unit): () -> Unit = { Ui.menu = null; f() }
@@ -173,7 +174,7 @@ fun MenuView(m: Ui.Menu) {
             {
                 Column(Modifier.graphicsLayer { scaleX = anim.value; scaleY = anim.value; transformOrigin = TransformOrigin(.5f, if (below) 0f else 1f); alpha = ((anim.value - .7f) / .2f).coerceIn(0f, 1f) }.width(272.dp).panel(alpha = 1f).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
                     notes.forEach { n ->
-                        Row(Modifier.fillMaxWidth().tap(n.title) { Ui.menu = null; if (!Notes.open(n.key)) Ui.toast("Could not open that") }.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().tap(n.title) { Ui.menu = null; Notes.openGuarded(app!!, n.key) }.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) { Txt(n.title, size = 14, weight = 600, lines = 1); Txt(n.text, size = 12, color = p.dim, lines = 2) }
                             if (n.clearable) IconBtn(Icons.Rounded.Close, "Dismiss") { Notes.dismiss(n.key) }
                         }
@@ -222,10 +223,16 @@ fun BoxScope.LivePill() {
     LaunchedEffect(b.charging) { if (b.charging && !was) { showCharge = true; delay(4000); showCharge = false }; was = b.charging }
     var open by remember { mutableStateOf(false) }
     val p = LocalPal.current
-    val show = Prefs.pill() && !Ui.busy && !Ui.editing && !Drag.active && (showCharge || media?.playing == true)
+    // A focus widget already shows the countdown.
+    val focus = Core.focusing && Core.layout.allItems().none { it.builtin == "focus" }
+    val show = Prefs.pill() && !Ui.busy && !Ui.editing && !Drag.active && (showCharge || media?.playing == true || focus)
     AnimatedVisibility(show, Modifier.align(Alignment.TopCenter), fadeIn() + scaleIn(Motion.move(), .6f), fadeOut() + scaleOut(Motion.move(), .6f)) {
         Row(Modifier.statusBarsPadding().padding(top = 2.dp).clip(CircleShape).background(Color.Black).tap("Live activity") { open = !open }.padding(horizontal = 14.dp, vertical = 7.dp).widthIn(max = 300.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             if (showCharge) { Ico(Icons.Rounded.BatteryChargingFull, null, size = 16.dp, tint = p.accent); Txt("${b.level}%", size = 13, color = Color.White, data = true) }
+            else if (focus) {
+                Ico(Icons.Rounded.Timer, null, size = 16.dp, tint = p.accent); Txt("${Core.focusLeft} min", size = 13, color = Color.White, data = true)
+                if (open) Txt("End", Modifier.tap("End focus session") { Core.endFocus(); open = false }, 13, p.accent, 700)
+            }
             else media?.let { m ->
                 m.art?.let { art -> androidx.compose.foundation.Image(remember(art) { art.asImageBitmap() }, null, Modifier.size(22.dp).clip(CircleShape)) }
                 Column(Modifier.widthIn(max = if (open) 190.dp else 130.dp)) { Txt(m.title, size = 12, color = Color.White, lines = 1); if (open) Txt(m.artist, size = 11, color = Color.White.copy(alpha = .65f), lines = 1) }
@@ -258,10 +265,11 @@ fun PauseView(x: Ui.Pause) {
             AppIcon(x.app, 84.dp)
         }
         Txt("Open ${x.app.label}?", Modifier.padding(top = 28.dp), 24, weight = 600, align = TextAlign.Center)
+        x.note?.let { Txt(it, Modifier.padding(top = 6.dp), 16, p.accent, 600, align = TextAlign.Center) }
         Txt(if (opens == 1) "Opened once so far" else "Opened $opens times so far", Modifier.padding(top = 6.dp, bottom = 28.dp), color = p.dim)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Btn("Not now", primary = true) { Ui.pause = null }
-            if (a.value >= 1f) Btn("Open") { Ui.pause = null; Actions.start(x.app, c, x.from) }
+            if (a.value >= 1f) Btn("Open") { Ui.pause = null; x.open() }
         }
     }
 }

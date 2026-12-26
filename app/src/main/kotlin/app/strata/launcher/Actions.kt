@@ -17,6 +17,10 @@ import android.provider.AlarmClock
 import android.provider.Settings
 import android.view.KeyEvent
 import app.strata.launcher.ui.Ui
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class ActionDef(val id: String, val title: String, val group: String, val arg: String = "", val words: String = "")
 
@@ -26,6 +30,9 @@ object Actions {
         ActionDef("none", "Do nothing", "Basic"),
         ActionDef("app", "Open an app", "Basic", "app"),
         ActionDef("url", "Open a link", "Basic", "text"),
+        ActionDef("macro", "Run a macro", "Basic", "macro"),
+        ActionDef("wait", "Wait", "Basic", "wait"),
+        ActionDef("draw", "Draw a gesture", "Basic", words = "shape letter sketch pad"),
         ActionDef("drawer", "App drawer", "Launcher", words = "all apps"),
         ActionDef("search", "Search", "Launcher"),
         ActionDef("palette", "Command palette", "Launcher", words = "commands actions"),
@@ -46,6 +53,12 @@ object Actions {
         ActionDef("scenes", "Choose a scene", "Scenes", words = "profile focus"),
         ActionDef("scene", "Switch to a scene", "Scenes", "scene"),
         ActionDef("scene_next", "Next scene", "Scenes"),
+        ActionDef("focus", "Start focusing", "Focus", "number"),
+        ActionDef("focus_end", "End focus session", "Focus"),
+        ActionDef("focus_setup", "Focus and app limits", "Focus", words = "distracting screen time"),
+        ActionDef("macros", "Edit macros", "Launcher"),
+        ActionDef("drawings", "Edit drawn gestures", "Launcher", words = "shape letter"),
+        ActionDef("backups", "Time machine", "Launcher", words = "backup restore history"),
         ActionDef("mode", "Toggle light and dark", "Look", words = "theme night"),
         ActionDef("labels", "Toggle labels", "Look"),
         ActionDef("style_next", "Next icon style", "Look"),
@@ -78,6 +91,9 @@ object Actions {
         "scene" -> Core.scenes.firstOrNull { it.id == a.arg }?.let { "Scene: ${it.name}" } ?: "Switch to a scene"
         "url" -> a.arg.ifEmpty { "Open a link" }
         "timer" -> "Start a ${a.arg.ifEmpty { "5" }} minute timer"
+        "macro" -> Core.macros.firstOrNull { it.id == a.arg }?.name ?: "Run a macro"
+        "wait" -> "Wait ${a.arg.ifEmpty { "1" }} s"
+        "focus" -> "Focus for ${a.arg.ifEmpty { "25" }} minutes"
         else -> byId[a.id]?.title ?: "Do nothing"
     }
 
@@ -87,6 +103,9 @@ object Actions {
         when (a.id) {
             "app" -> Core.appIndex[a.arg]?.let { launch(it, c) } ?: Ui.toast("That app is not installed")
             "url" -> open(c, Intent(Intent.ACTION_VIEW, Uri.parse(if (":" in a.arg) a.arg else "https://${a.arg}")))
+            "macro" -> Core.macros.firstOrNull { it.id == a.arg }?.let { macro(it, c) } ?: Ui.toast("That macro no longer exists")
+            "focus" -> { val m = a.arg.toIntOrNull() ?: 25; Core.startFocus(m); Ui.toast("Focusing for $m minutes") }
+            "focus_end" -> { Core.endFocus(); Ui.toast("Focus ended") }
             "undo" -> Ui.toast(if (Core.undo()) "Undone" else "Nothing to undo")
             "redo" -> Ui.toast(if (Core.redo()) "Redone" else "Nothing to redo")
             "toggle_lock" -> { Prefs.lock.set(!Prefs.lock()); Ui.toast(if (Prefs.lock()) "Layout locked" else "Layout unlocked") }
@@ -120,6 +139,18 @@ object Actions {
             else -> Ui.perform(a.id)
         }
     }
+
+    private var macroJob: kotlinx.coroutines.Job? = null
+    /** Steps run in order with a beat between them so each can take effect. A new macro replaces a running one. */
+    private fun macro(m: Macro, c: Context) {
+        macroJob?.cancel()
+        macroJob = Core.scope.launch {
+            flatten(m).forEach { s -> if (s.id == "wait") delay(((s.arg.toFloatOrNull() ?: 1f) * 1000).toLong().coerceIn(0, 60000)) else { run(s, c); delay(120) } }
+        }
+    }
+    /** Macros may use other macros. One that contains itself is skipped rather than looping for ever. */
+    fun flatten(m: Macro, seen: Set<String> = emptySet()): List<Act> =
+        if (m.id in seen) emptyList() else m.steps.flatMap { s -> if (s.id == "macro") Core.macros.firstOrNull { it.id == s.arg }?.let { flatten(it, seen + m.id) } ?: emptyList() else listOf(s) }.take(100)
 
     private fun cycle(p: ChoicePref) { val n = p.options[(p.options.indexOf(p.value) + 1) % p.options.size]; p.set(n); Ui.toast(n) }
 
@@ -156,17 +187,33 @@ object Actions {
 
     /** Checks the app's lock and pause first, then opens it. */
     fun launch(app: AppInfo, c: Context, from: Rect? = null) {
-        val m = Core.meta[app.key]
-        val go = { if ((m?.pause ?: 0) > 0) Ui.pause = Ui.Pause(app, m!!.pause, from) else start(app, c, from) }
-        if (m?.locked == true) Ui.unlock("Open ${app.label}") { go() } else go()
+        guard(app) { start(app, c, from) }
     }
+    /** Everything that opens an app, a shortcut or a notification of one goes through here. */
+    fun guard(app: AppInfo, open: () -> Unit) {
+        val m = Core.meta[app.key]
+        fun go(used: Int) {
+            val note = when {
+                Core.heldBack(app.key) -> "You are focusing for another ${Core.focusLeft} min"
+                m != null && m.limit > 0 && used >= m.limit -> "$used minutes today. Your limit is ${m.limit}"
+                else -> null
+            }
+            val wait = maxOf(m?.pause ?: 0, if (note != null) 10 else 0)
+            if (wait > 0) Ui.pause = Ui.Pause(app, wait, note, open) else open()
+        }
+        // Reading usage is slow enough to notice, so only do it for apps with a limit.
+        val check = { if ((m?.limit ?: 0) > 0) { Core.scope.launch { go(withContext(Dispatchers.IO) { Device.minutesToday(app) }) }; Unit } else go(0) }
+        if (m?.locked == true) Ui.unlock("Open ${app.label}") { check() } else check()
+    }
+    private fun owner(pkg: String, user: android.os.UserHandle) = Core.apps.filter { it.pkg == pkg && it.user == user }.let { l -> l.firstOrNull { Core.meta[it.key]?.run { locked || pause > 0 || limit > 0 || distracting } == true } ?: l.firstOrNull() }
     fun start(app: AppInfo, c: Context, from: Rect? = null) {
         runCatching { Apps.launcher.startMainActivity(app.component, app.user, from, options(c, from)) }
             .onSuccess { Core.recordLaunch(app.key); Ui.launched() }.onFailure { Ui.toast("${app.label} could not be opened") }
     }
     fun shortcut(i: Item, c: Context, from: Rect? = null) = shortcut(i.app.substringBefore('#'), i.shortcutId, Apps.user(i.app.substringAfter('#').toLongOrNull() ?: 0), c, from)
     fun shortcut(pkg: String, id: String, user: android.os.UserHandle, c: Context, from: Rect? = null) {
-        runCatching { Apps.launcher.startShortcut(pkg, id, from, options(c, from), user) }.onSuccess { Ui.launched() }.onFailure { Ui.toast("That shortcut is no longer available") }
+        val go = { runCatching { Apps.launcher.startShortcut(pkg, id, from, options(c, from), user) }.onSuccess { Ui.launched() }.onFailure { Ui.toast("That shortcut is no longer available") }; Unit }
+        owner(pkg, user)?.let { guard(it, go) } ?: go()
     }
     private fun options(c: Context, r: Rect?) = when (Prefs.openAnim()) {
         "Zoom" -> Ui.view?.takeIf { r != null }?.let { ActivityOptions.makeClipRevealAnimation(it, r!!.left, r.top, r.width(), r.height()) }

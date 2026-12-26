@@ -29,17 +29,22 @@ object Ui {
         data object Rules : Sheet
         data object Wallpaper : Sheet
         data object Control : Sheet
+        data object Macros : Sheet
+        data class EditMacro(val id: String) : Sheet
+        data object Drawings : Sheet
+        data object Focus : Sheet
+        data object Backups : Sheet
         data object Hidden : Sheet
         data class EditApp(val key: String) : Sheet
         data class EditItem(val id: Long) : Sheet
         data class PickIcon(val key: String) : Sheet
-        data class PickAction(val title: String, val current: app.strata.launcher.Act, val onPick: (app.strata.launcher.Act) -> Unit) : Sheet
-        data class PickApps(val title: String, val selected: List<String>, val single: Boolean, val onPick: (List<String>) -> Unit) : Sheet
+        data class PickAction(val title: String, val current: app.strata.launcher.Act, val steps: Boolean = false, val onPick: (app.strata.launcher.Act) -> Unit) : Sheet
+        data class PickApps(val title: String, val selected: List<String>, val single: Boolean, val all: Boolean = false, val onPick: (List<String>) -> Unit) : Sheet
         data class Prompt(val title: String, val hint: String, val initial: String, val multiline: Boolean = false, val onDone: (String) -> Unit) : Sheet
         data class PickColor(val title: String, val current: Int, val onPick: (Int) -> Unit) : Sheet
     }
     enum class Grant { KEYS, NOTES, DEFAULT, USAGE, WRITE }
-    data class Pause(val app: AppInfo, val seconds: Int, val from: ARect?)
+    data class Pause(val app: AppInfo, val seconds: Int, val note: String? = null, val open: () -> Unit)
     data class Menu(val item: Item?, val app: AppInfo?, val anchor: Rect, val onHome: Boolean)
 
     var view: View? = null
@@ -66,6 +71,8 @@ object Ui {
     val sheets = mutableStateListOf<Sheet>()
     var menu by mutableStateOf<Menu?>(null)
     var resize by mutableStateOf<Long?>(null)
+    /** The gesture pad. Holds what to do with the next line drawn. */
+    var pad by mutableStateOf<((List<Float>) -> Unit)?>(null)
     var pause by mutableStateOf<Pause?>(null)
     var grant by mutableStateOf<Grant?>(null)
     var hiddenUnlocked by mutableStateOf(false)
@@ -95,12 +102,13 @@ object Ui {
     fun closeDrawer() { scope.launch { drawer.animateTo(0f, Motion.panel()) } }
     fun openSearch(seed: String = "") { searchSeed = seed; palette = false; search = true }
 
-    val busy get() = drawer.value > 0f || search || folder != null || sheets.isNotEmpty() || menu != null || resize != null || overview
+    val busy get() = drawer.value > 0f || search || folder != null || sheets.isNotEmpty() || menu != null || resize != null || overview || pad != null
 
     /** Closes the topmost thing. False when there was nothing to close. */
     fun back(): Boolean {
         when {
             pause != null -> pause = null
+            pad != null -> pad = null
             grant != null -> grant = null
             menu != null -> menu = null
             resize != null -> resize = null
@@ -116,7 +124,7 @@ object Ui {
         return true
     }
     fun closeAll() {
-        menu = null; resize = null; sheets.clear(); search = false; folder = null; overview = false; editing = false; selected.clear(); pause = null; grant = null
+        menu = null; resize = null; sheets.clear(); search = false; folder = null; overview = false; editing = false; selected.clear(); pause = null; pad = null; grant = null
         hiddenUnlocked = false
         if (drawer.value > 0f) closeDrawer()
     }
@@ -143,6 +151,15 @@ object Ui {
             "studio" -> open(Sheet.Studio())
             "wallpaper" -> open(Sheet.Wallpaper)
             "scenes" -> open(Sheet.Scenes)
+            "macros" -> open(Sheet.Macros)
+            "drawings" -> open(Sheet.Drawings)
+            "focus_setup" -> open(Sheet.Focus)
+            "backups" -> open(Sheet.Backups)
+            "draw" -> if (Core.drawn.isEmpty()) { toast("Draw your first gesture here"); open(Sheet.Drawings) } else pad = { s ->
+                pad = null
+                val c = activity ?: Core.app
+                app.strata.launcher.Strokes.best(s, Core.drawn)?.let { d -> haptic(true); toast(app.strata.launcher.Actions.title(d.act)); app.strata.launcher.Actions.run(d.act, c) } ?: toast("No gesture looks like that")
+            }
             "hidden" -> if (Prefs.lockHidden()) unlock("Show hidden apps") { hiddenUnlocked = true; open(Sheet.Hidden) } else { hiddenUnlocked = true; open(Sheet.Hidden) }
         }
     }

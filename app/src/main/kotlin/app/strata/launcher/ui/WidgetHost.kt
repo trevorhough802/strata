@@ -1,5 +1,6 @@
 package app.strata.launcher.ui
 
+import androidx.compose.foundation.layout.Box
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.appwidget.AppWidgetHost
@@ -33,6 +34,8 @@ object Hosted {
     val manager: AppWidgetManager by lazy { AppWidgetManager.getInstance(Core.app) }
     private var pendingId = -1
     private var pendingInfo: AppWidgetProviderInfo? = null
+    /** Set when bringing back a widget that is already on the page. */
+    private var pendingItem: Long? = null
 
     fun init(c: Context) {
         if (::host.isInitialized) return
@@ -44,10 +47,17 @@ object Hosted {
     /** Free ids nothing refers to any more, scenes included. Undo history may still want recent ones, so this runs at startup only. */
     fun sweep() {
         val used = (listOf(Core.layout) + Core.scenes.map { it.layout }).flatMap { l -> l.allItems().filter { it.kind == Kind.WIDGET }.map { it.widgetId }.toList() }.toSet()
+        Core.nameWidgets { id -> runCatching { manager.getAppWidgetInfo(id)?.provider?.flattenToString() }.getOrNull() }
         runCatching { host.appWidgetIds.filter { it !in used }.forEach { host.deleteAppWidgetId(it) } }
     }
 
-    fun add(a: Activity, info: AppWidgetProviderInfo) {
+    /** A restored layout names its widgets, but Android gives out the ids afresh on every phone. */
+    private fun revive(a: Activity, i: Item) {
+        val info = manager.installedProviders.firstOrNull { it.provider.flattenToString() == i.provider } ?: return Ui.toast("Install that widget's app first")
+        add(a, info, i.id)
+    }
+    fun add(a: Activity, info: AppWidgetProviderInfo, into: Long? = null) {
+        pendingItem = into
         pendingId = host.allocateAppWidgetId(); pendingInfo = info
         if (manager.bindAppWidgetIdIfAllowed(pendingId, info.profile, info.provider, null)) configure(a)
         else @Suppress("DEPRECATION") a.startActivityForResult(
@@ -65,8 +75,9 @@ object Hosted {
     }
     private fun place() {
         val i = pendingInfo ?: return
+        pendingItem?.let { old -> val id = pendingId; pendingId = -1; pendingInfo = null; pendingItem = null; return Core.edit(old) { it.copy(widgetId = id) } }
         val (w, h) = span(i)
-        val item = Item(Core.newId(), Kind.WIDGET, w = w, h = h, widgetId = pendingId)
+        val item = Item(Core.newId(), Kind.WIDGET, w = w, h = h, widgetId = pendingId, provider = i.provider.flattenToString())
         pendingId = -1; pendingInfo = null
         val p = Core.add(item, Ui.homePage); Ui.sheets.clear(); Ui.goTo(p)
     }
@@ -80,9 +91,11 @@ object Hosted {
     }
 
     @Composable
-    fun Show(id: Int, modifier: Modifier, onLong: () -> Unit) {
-        val info = androidx.compose.runtime.remember(id) { manager.getAppWidgetInfo(id) }
-        if (info == null) return Txt("This widget's app is gone", modifier.panel())
+    fun Show(item: Item, modifier: Modifier, onLong: () -> Unit) {
+        val id = item.widgetId
+        // An id from another phone may belong to a different widget here, so check it is the right one.
+        val info = androidx.compose.runtime.remember(id, Core.apps) { manager.getAppWidgetInfo(id)?.takeIf { item.provider.isEmpty() || it.provider.flattenToString() == item.provider } }
+        if (info == null) return Box(modifier.itemTouch("Widget to set up", { if (item.provider.isEmpty()) Ui.toast("This widget's app is gone") else Ui.activity?.let { revive(it, item) } }, onLong).panel()) { Empty(if (item.provider.isEmpty()) "This widget's app is gone" else "Tap to set this widget up again") }
         key(id) {
             AndroidView(
                 { c -> (host.createView(c.applicationContext, id, info) as HoldView).apply { setPadding(0, 0, 0, 0) } },

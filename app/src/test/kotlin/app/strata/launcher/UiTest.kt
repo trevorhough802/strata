@@ -22,6 +22,7 @@ import app.strata.launcher.ui.Drag
 import app.strata.launcher.ui.StrataTheme
 import app.strata.launcher.ui.StudioState
 import app.strata.launcher.ui.Ui
+import app.strata.launcher.ui.shown
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -147,6 +148,66 @@ class UiTest {
         assertEquals(had + 1, Core.layout.pages.size); assertEquals(had, Ui.homePage)
     }
 
+    @Test fun macrosRunInOrderAndCannotLoop() {
+        start(); val a = Macro("a", "A", listOf(Act("labels"), Act("macro", "b"), Act("macro", "gone"))); val b = Macro("b", "B", listOf(Act("palette_next"), Act("macro", "a")))
+        rule.runOnUiThread { Core.saveMacros(listOf(a, b)) }
+        assertEquals(listOf("labels", "palette_next", "labels").take(2), Actions.flatten(a).map { it.id })
+        val labels = Prefs.labelHome(); val pal = Prefs.palette()
+        rule.runOnUiThread { Actions.run(Act("macro", "a"), rule.activity) }; org.robolectric.shadows.ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS); settle()
+        assertEquals(!labels, Prefs.labelHome()); assertTrue(pal != Prefs.palette())
+        rule.runOnUiThread { Ui.open(Ui.Sheet.EditMacro("a")) }; shot("21-macro")
+    }
+
+    @Test fun lockAndFocusCoverEveryWayIn() {
+        start(); val k = key("Music"); val app = Core.appIndex[k]!!; var opened = 0; var asked = 0
+        val real = Ui.unlocker
+        rule.runOnUiThread { Ui.unlocker = { _, f -> asked++; f() }; Core.setMeta(k) { it.copy(locked = true) }; Actions.guard(app) { opened++ } }
+        assertEquals(1, asked); assertEquals(1, opened)
+        // A shortcut of a locked app must ask as well.
+        rule.runOnUiThread { Actions.shortcut(app.pkg, "x", app.user, rule.activity) }; assertEquals(2, asked)
+        assertEquals("Unlock to read", shown(app, Note("k", "Secret", "Text", 0, true)).text)
+        rule.runOnUiThread { Core.setMeta(k) { it.copy(locked = false, distracting = true) }; Core.startFocus(25); Actions.guard(app) { opened++ } }; settle()
+        assertEquals(1, opened); assertNotNull(Ui.pause); assertEquals(25, Core.focusLeft); shot("22-heldback")
+        rule.runOnUiThread { Ui.pause = null; Core.endFocus(); Actions.guard(app) { opened++ }; Ui.unlocker = real }; assertEquals(2, opened)
+    }
+
+    @Test fun padRecognisesADrawing() {
+        start(); val before = Prefs.labelHome()
+        fun draw() = rule.onRoot().performTouchInput { down(Offset(200f, 500f)); for (i in 1..10) moveTo(Offset(200f + i * 20, 500f + i * 40)); for (i in 1..10) moveTo(Offset(400f + i * 20, 900f - i * 40)); up() }
+        var s: List<Float>? = null
+        rule.runOnUiThread { Ui.pad = { s = it; Ui.pad = null } }; settle(); draw(); settle(); assertNotNull(s)
+        rule.runOnUiThread { Core.saveDrawn(listOf(Drawn(1, s!!, Act("labels")))); Ui.perform("draw") }; settle(); draw(); settle()
+        assertEquals(null, Ui.pad); assertEquals(!before, Prefs.labelHome())
+        rule.runOnUiThread { Ui.open(Ui.Sheet.Drawings) }; shot("23-drawings")
+    }
+
+    @Test fun typedCommandsFillTheChecklist() {
+        start(); rule.runOnUiThread { Ui.openSearch() }; settle(); rule.onNode(hasSetTextAction()).performTextInput("todo buy milk"); settle(); shot("24-command")
+        rule.onNodeWithText("Add “buy milk”").performClick(); settle()
+        rule.runOnUiThread { Core.addTodo("post letter") }; settle()
+        val i = Core.layout.allItems().first { it.builtin == "checklist" }; assertEquals("[ ] buy milk\n[ ] post letter", i.opts["items"])
+        rule.runOnUiThread { Ui.goTo(Core.layout.pages.indexOfFirst { p -> p.items.any { it.id == i.id } }) }; settle(); settle()
+        rule.onNodeWithText("buy milk").performClick(); settle(); assertTrue(Core.layout.find(i.id)!!.opts["items"]!!.startsWith("[x] buy milk"))
+    }
+
+    @Test fun timeMachineGoesBackAndForth() {
+        start(); val before = Core.layout; Backups.list().forEach { it.file.delete() }
+        rule.runOnUiThread { Backups.now("Kept") }; val copy = Backups.list().single()
+        rule.runOnUiThread { Core.commit(Layout()); Prefs.cols.set(9); assertTrue(Backups.restore(copy)) }
+        assertEquals(before, Core.layout); assertTrue(Prefs.cols() != 9); assertEquals("present kept too", 2, Backups.list().size)
+        rule.runOnUiThread { Ui.open(Ui.Sheet.Backups) }; settle(); shot("25-backups")
+    }
+
+    @Test fun newWidgetsRender() {
+        start(); val log = (0L..40L).filter { it % 6 != 5L }.joinToString(",") { java.time.LocalDate.now().minusDays(it).toString() }
+        rule.runOnUiThread {
+            fun b(n: String, x: Int, y: Int, w: Int, h: Int, vararg o: Pair<String, String>) = Item(Core.newId(), Kind.BUILTIN, x, y, w, h, builtin = n, opts = mapOf(*o))
+            Core.commit(Core.layout.copy(pages = listOf(Page(9, listOf(b("checklist", 0, 0, 3, 3, "items" to "[x] Book flights\n[ ] Buy milk\n[ ] Post letter"), b("focus", 3, 0, 2, 2), b("habit", 0, 3, 3, 2, "log" to log), b("world", 3, 2, 2, 3), b("inbox", 0, 5, 5, 2))))))
+        }; settle(); shot("26-widgets-new")
+        rule.runOnUiThread { Core.setMeta(key("Phone")) { it.copy(distracting = true) }; Core.startFocus(25) }; settle(); shot("27-focus-on")
+        rule.runOnUiThread { Ui.open(Ui.Sheet.Focus) }; shot("28-focus-sheet"); rule.runOnUiThread { Core.endFocus() }
+    }
+
     @Test fun dragMovesRemovesAndDocks() {
         start(); val i = Core.layout.pages[0].items.first { it.kind == Kind.APP }; val n = Core.appIndex[i.app]!!.label
         rule.runOnUiThread { app.strata.launcher.ui.measureHome() }; val g = Ui.grid
@@ -186,7 +247,7 @@ class UiTest {
         val sheets = mapOf("13-widgets" to Ui.Sheet.Widgets, "14-wallpaper" to Ui.Sheet.Wallpaper, "15-control" to Ui.Sheet.Control, "16-scenes" to Ui.Sheet.Scenes, "17-rules" to Ui.Sheet.Rules, "18-app" to Ui.Sheet.EditApp(key("Music")))
         rule.runOnUiThread { Core.saveScene("Work"); Core.saveScene("Evening"); Core.saveRules(listOf(Rule(1, "time", "22:00", act = Act("scene", Core.activeScene)))) }
         sheets.forEach { (n, s) -> rule.runOnUiThread { Ui.sheets.clear(); Ui.open(s) }; settle(); shot(n) }
-        rule.runOnUiThread { Ui.sheets.clear(); Ui.pause = Ui.Pause(Core.appIndex[key("Music")]!!, 5, null) }; settle(); shot("19-pause")
+        rule.runOnUiThread { Ui.sheets.clear(); Ui.pause = Ui.Pause(Core.appIndex[key("Music")]!!, 5) {} }; settle(); shot("19-pause")
     }
 
     @Test fun rigsRender() {

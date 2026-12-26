@@ -9,6 +9,7 @@ import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.strata.launcher.ui.Ui
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,6 +44,9 @@ object Core {
     var rules by mutableStateOf<List<Rule>>(emptyList()); private set
     var recentSearches by mutableStateOf<List<String>>(emptyList()); private set
     var onboarded by mutableStateOf(false); private set
+    var macros by mutableStateOf<List<Macro>>(emptyList()); private set
+    var drawn by mutableStateOf<List<Drawn>>(emptyList()); private set
+    var focusUntil by mutableStateOf(0L); private set
     /** Bumped every minute and when the clock changes. */
     var minute by mutableStateOf(System.currentTimeMillis()); private set
     var battery by mutableStateOf(Battery()); private set
@@ -69,6 +73,7 @@ object Core {
         val f = IntentFilter().apply {
             addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED)
             addAction(Intent.ACTION_BATTERY_CHANGED); addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED); addAction(Intent.ACTION_HEADSET_PLUG)
+            addAction(Intent.ACTION_USER_PRESENT); addAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
             addAction("android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED")
         }
         a.registerReceiver(object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = system(i) }, f)
@@ -78,11 +83,12 @@ object Core {
         Prefs.restore(s.prefs)
         layout = s.layout; meta = s.meta; usage = s.usage; scenes = s.scenes; activeScene = s.activeScene
         rules = s.rules; recentSearches = s.recentSearches; onboarded = s.onboarded
+        macros = s.macros; drawn = s.drawn; focusUntil = s.focusUntil; armFocus()
     }
 
     private fun reloadApps() {
         scope.launch {
-            show(withContext(Dispatchers.IO) { Apps.load() })
+            show(withContext(Dispatchers.IO) { LiveIcons.find(); Apps.load() })
             Apps.syncPins(layout)
         }
     }
@@ -90,7 +96,7 @@ object Core {
 
     // ------------------------------------------------------------ persistence
 
-    fun saveFile() = SaveFile(1, Prefs.snapshot(), layout, meta, usage, scenes, activeScene, rules, recentSearches, onboarded)
+    fun saveFile() = SaveFile(1, Prefs.snapshot(), layout, meta, usage, scenes, activeScene, rules, recentSearches, onboarded, macros, drawn, focusUntil)
 
     fun changed() {
         if (!ready) return
@@ -101,6 +107,7 @@ object Core {
     fun flush() { if (saveJob?.isActive == true) { saveJob?.cancel(); write(saveFile()) } }
 
     @Synchronized private fun write(s: SaveFile) {
+        Backups.daily(file.baseFile)
         val out = file.startWrite()
         try { out.write(json.encodeToString(SaveFile.serializer(), s).encodeToByteArray()); file.finishWrite(out) } catch (e: Exception) { file.failWrite(out) }
     }
@@ -204,6 +211,14 @@ object Core {
         changed()
     }
 
+    /** The same change to many apps as one undo step. */
+    fun setMetas(keys: List<String>, f: (String, AppMeta) -> AppMeta) {
+        checkpoint()
+        val m = meta.toMutableMap()
+        keys.forEach { k -> val n = f(k, m[k] ?: AppMeta()); if (n == AppMeta()) m.remove(k) else m[k] = n }
+        meta = m; changed()
+    }
+
     fun folderApps(i: Item): List<AppInfo> = when {
         i.smart.isEmpty() -> i.apps.mapNotNull { appIndex[it] }
         i.smart == "recent" -> visibleApps().sortedByDescending { usage[it.key]?.last ?: 0 }.take(12)
@@ -238,6 +253,43 @@ object Core {
     fun addRecent(q: String) { if (Prefs.sRecent() && q.isNotBlank()) { recentSearches = (listOf(q.trim()) + recentSearches).distinct().take(8); changed() } }
     fun clearRecent() { recentSearches = emptyList(); changed() }
 
+    // ------------------------------------------------------------ macros, drawn gestures, focus
+
+    fun saveMacros(l: List<Macro>) { macros = l; changed() }
+    fun saveDrawn(l: List<Drawn>) { drawn = l; changed() }
+
+    /** [minute] is read so screens showing this refresh as time passes. */
+    val focusLeft: Int get() = ((focusUntil - maxOf(minute, System.currentTimeMillis())) / 60000.0).let { kotlin.math.ceil(it).toInt() }.coerceAtLeast(0)
+    val focusing get() = focusLeft > 0
+    fun heldBack(key: String) = focusing && meta[key]?.distracting == true
+    private var focusJob: Job? = null
+    fun startFocus(minutes: Int) { focusUntil = System.currentTimeMillis() + minutes.coerceIn(1, 1440) * 60000L; armFocus(); changed() }
+    fun endFocus() { focusUntil = 0; focusJob?.cancel(); changed() }
+    private fun armFocus() {
+        focusJob?.cancel()
+        val wait = focusUntil - System.currentTimeMillis()
+        if (wait > 0) focusJob = scope.launch { delay(wait); focusUntil = 0; changed(); Ui.toast("Focus session finished"); Ui.haptic(true) }
+    }
+
+    /** Adds to the first checklist, making one on the home screen if there is none. */
+    fun addTodo(text: String) {
+        val i = layout.allItems().firstOrNull { it.builtin == "checklist" }
+        if (i == null) add(Item(newId(), Kind.BUILTIN, w = 4, h = 3, builtin = "checklist", opts = mapOf("items" to "[ ] $text")))
+        else edit(i.id) { it.copy(opts = it.opts + ("items" to listOf(it.opts["items"].orEmpty(), "[ ] $text").filter { l -> l.isNotBlank() }.joinToString("\n"))) }
+    }
+    fun addNote(text: String) {
+        val i = layout.allItems().firstOrNull { it.builtin == "note" }
+        if (i == null) add(Item(newId(), Kind.BUILTIN, w = 3, h = 2, builtin = "note", opts = mapOf("text" to text)))
+        else edit(i.id) { it.copy(opts = it.opts + ("text" to listOf(it.opts["text"].orEmpty(), text).filter { l -> l.isNotBlank() }.joinToString("\n"))) }
+    }
+    /** Not an undo step: it only records what each widget already is. */
+    fun nameWidgets(provider: (Int) -> String?) {
+        fun fix(l: Layout): Layout { fun one(i: Item): Item = if (i.kind == Kind.STACK) i.copy(stack = i.stack.map(::one)) else if (i.kind == Kind.WIDGET && i.provider.isEmpty()) (provider(i.widgetId)?.let { i.copy(provider = it) } ?: i) else i
+            return l.map(::one) }
+        val l = fix(layout); val s = scenes.map { it.copy(layout = fix(it.layout)) }
+        if (l != layout || s != scenes) { layout = l; scenes = s; changed() }
+    }
+
     // ------------------------------------------------------------ scenes
 
     fun saveScene(name: String) {
@@ -268,10 +320,13 @@ object Core {
                 val l = i.getIntExtra("level", 100) * 100 / i.getIntExtra("scale", 100).coerceAtLeast(1)
                 battery = Battery(l, i.getIntExtra("plugged", 0) != 0, i.getIntExtra("temperature", 0) / 10f)
                 if (lastBattery >= 0 && l < lastBattery) fire("battery") { r -> val t = r.arg.toIntOrNull() ?: 20; l <= t && lastBattery > t }
+                if (lastBattery >= 0 && l > lastBattery) fire("battery_up") { r -> val t = r.arg.toIntOrNull() ?: 80; l >= t && lastBattery < t }
                 lastBattery = l
             }
             Intent.ACTION_POWER_CONNECTED -> fire("charging")
             Intent.ACTION_POWER_DISCONNECTED -> fire("unplugged")
+            Intent.ACTION_USER_PRESENT -> fire("unlock")
+            android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> fire(if (app.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode) "saver" else "saver_off")
             // Sticky: the first delivery describes the current state rather than a change.
             Intent.ACTION_HEADSET_PLUG -> if (minuteStarted) fire(if (i.getIntExtra("state", 0) == 1) "headphones" else "headphones_off")
             "android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED" -> when (i.getIntExtra("android.bluetooth.profile.extra.STATE", -1)) { 2 -> fire("headphones"); 0 -> fire("headphones_off") }

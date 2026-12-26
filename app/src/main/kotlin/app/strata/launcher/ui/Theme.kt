@@ -115,7 +115,7 @@ fun StrataTheme(content: @Composable () -> Unit) {
     val spec = IconSpec(
         Prefs.iconShape(), Prefs.superN() / 10f, style,
         Prefs.iconFg().takeIf { it != 0 } ?: pal.accent.toArgb(), Prefs.iconBg().takeIf { it != 0 } ?: pal.raised.toArgb(),
-        Prefs.iconPack(), Prefs.maskPack(), Prefs.maskLegacy(), Prefs.iconZoom.f, Prefs.iconSat.f, Prefs.iconShadow.f, Core.minute.let { IconPacks.today() },
+        Prefs.iconPack(), Prefs.maskPack(), Prefs.maskLegacy(), Prefs.iconZoom.f, Prefs.iconSat.f, Prefs.iconShadow.f, Core.minute.let { IconPacks.today() }, Prefs.liveIcons(),
     )
     CompositionLocalProvider(LocalPal provides pal, LocalFont provides Fonts.get(Prefs.font()), LocalIcons provides spec, content = content)
 }

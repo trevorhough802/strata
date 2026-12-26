@@ -88,7 +88,7 @@ data class IconSpec(
     val shape: String = "Squircle", val superN: Float = 5f, val style: String = "Original",
     val fg: Int = Color.WHITE, val bg: Int = Color.DKGRAY, val pack: String = "",
     val maskPack: Boolean = false, val maskLegacy: Boolean = true,
-    val zoom: Float = 1f, val saturation: Float = 1f, val shadow: Float = .25f, val day: Int = 0,
+    val zoom: Float = 1f, val saturation: Float = 1f, val shadow: Float = .25f, val day: Int = 0, val live: Boolean = true,
 )
 
 object IconRenderer {

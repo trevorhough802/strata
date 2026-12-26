@@ -53,6 +53,7 @@ import app.strata.launcher.Apps
 import app.strata.launcher.Core
 import app.strata.launcher.Device
 import app.strata.launcher.Prefs
+import app.strata.launcher.Quick
 import app.strata.launcher.SearchEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -91,12 +92,14 @@ fun SearchView() {
         value = if (palette || q.length < 2 || !Prefs.sShortcuts()) emptyList() else { delay(80); withContext(Dispatchers.IO) { pool.distinctBy { it.pkg }.flatMap { a -> Apps.shortcuts(a.pkg, a.user).map { a to it } }.filter { SearchEngine.score(q, it.second.shortLabel?.toString().orEmpty()) >= 500 }.take(4) } }
     }
 
+    val cmd = remember(q) { if (palette) null else Quick.parse(q) }
     val groups = buildList {
         if (palette) return@buildList Actions.all.filter { it.id != "none" && it.arg.isEmpty() }.let { all ->
             if (q.isBlank()) all.groupBy { it.group }.forEach { (g, l) -> add(Group(g, l.map { a -> Hit(a.title, "", actionIcon(Act(a.id)), run = done { Actions.run(Act(a.id), c) }) })) } else add(Group("Commands", commands(0)))
             Unit
         }
         if (q.isBlank()) return@buildList
+        cmd?.let { x -> val (t, d, f) = quick(x, c); add(Group(if (x is Quick.Answer) "Result" else "Do it", listOf(Hit(t, d, if (x is Quick.Answer) Icons.Rounded.Calculate else ActionIcons.bolt, run = if (x is Quick.Answer) f else done(f))))) }
         if (Prefs.sCalc()) SearchEngine.calc(q)?.let { r -> add(Group("Result", listOf(Hit(r, "Tap to copy", Icons.Rounded.Calculate) { c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("result", r)); Ui.toast("Copied") }))) }
         if (Regex("^[+*#\\d][\\d\\s()*#-]{2,}$").matches(q.trim())) add(Group("Phone", listOf(Hit("Call ${q.trim()}", "", Icons.Rounded.Call, run = done { Actions.open(c, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", q.trim(), null))) }))))
         if (shortcuts.isNotEmpty()) add(Group("Shortcuts", shortcuts.map { (a, s) -> Hit(s.shortLabel.toString(), a.label, Icons.Rounded.Search, a, done { Actions.shortcut(s.`package`, s.id, s.userHandle, c) }) }))
@@ -113,7 +116,7 @@ fun SearchView() {
     fun openFirst() {
         if (!Prefs.sEnter()) return
         val calc = !palette && q.isNotBlank() && Prefs.sCalc() && SearchEngine.calc(q) != null
-        if (!calc && appHits.isNotEmpty()) { Core.addRecent(q); Ui.search = false; Actions.launch(appHits[0], c) } else groups.firstOrNull()?.hits?.firstOrNull()?.run?.invoke()
+        if (cmd == null && !calc && appHits.isNotEmpty()) { Core.addRecent(q); Ui.search = false; Actions.launch(appHits[0], c) } else groups.firstOrNull()?.hits?.firstOrNull()?.run?.invoke()
     }
 
     Column(Modifier.fillMaxSize().background(p.bg.copy(alpha = if (Ui.drawer.value > 0f) 1f else .78f)).systemBarsPadding().imePadding().padding(horizontal = 16.dp)) {

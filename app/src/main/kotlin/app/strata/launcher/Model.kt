@@ -34,6 +34,8 @@ data class Item(
     /** Smart folder rule: "", "cat:<name>", "tag:<name>", "recent", "most", "new". */
     val smart: String = "",
     val widgetId: Int = -1,
+    /** Which app widget this is, so it can be set up again after moving to another phone. */
+    val provider: String = "",
     val builtin: String = "",
     val opts: Map<String, String> = emptyMap(),
     val stack: List<Item> = emptyList(),
@@ -96,7 +98,19 @@ data class AppMeta(
     val doubleTap: Act = Act.NONE,
     /** Drawn untouched, ignoring global shape and style. */
     val rawIcon: Boolean = false,
+    /** Minutes a day before Strata asks whether to go on. 0 is no limit. */
+    val limit: Int = 0,
+    /** Held back during a focus session. */
+    val distracting: Boolean = false,
 )
+
+/** Several actions run in order. */
+@Serializable
+data class Macro(val id: String, val name: String, val steps: List<Act> = emptyList())
+
+/** A line drawn on the gesture pad, normalised by [Strokes], and what it does. */
+@Serializable
+data class Drawn(val id: Long, val shape: List<Float>, val act: Act)
 
 @Serializable
 data class Usage(val count: Int = 0, val last: Long = 0, val hours: List<Int> = List(24) { 0 })
@@ -130,4 +144,8 @@ data class SaveFile(
     val rules: List<Rule> = emptyList(),
     val recentSearches: List<String> = emptyList(),
     val onboarded: Boolean = false,
+    val macros: List<Macro> = emptyList(),
+    val drawn: List<Drawn> = emptyList(),
+    /** When the running focus session ends, or 0. */
+    val focusUntil: Long = 0,
 )

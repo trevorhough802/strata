@@ -18,7 +18,7 @@ android {
         targetSdk = 36
         // 1 is the hand-made 1.0.0 release, so automatic builds always install over it.
         versionCode = 1 + (build ?: 0)
-        versionName = "1.0.${build ?: 0}"
+        versionName = "1.1.${build ?: 0}"
     }
     if (keyFile != null) signingConfigs.getByName("debug").storeFile = file(keyFile)
     buildTypes {
@@ -50,6 +50,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.core:core-ktx:1.17.0")
+    // Lets Android compile the code paths in baseline-prof.txt ahead of time, for a sideloaded APK too.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16")
