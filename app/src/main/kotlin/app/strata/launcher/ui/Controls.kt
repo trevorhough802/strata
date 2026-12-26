@@ -34,7 +34,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,10 +55,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -169,8 +173,11 @@ fun Field(
     onAction: () -> Unit = {}, trailing: @Composable RowScope.() -> Unit = {}, leading: @Composable RowScope.() -> Unit = {}, onChange: (String) -> Unit,
 ) {
     val p = LocalPal.current
+    // Text put here from outside gets the cursor after it, ready to go on typing.
+    var held by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val now = if (held.text == value) held else TextFieldValue(value, TextRange(value.length))
     BasicTextField(
-        value, onChange, modifier, singleLine = single,
+        now, { val changed = it.text != value; held = it; if (changed) onChange(it.text) }, modifier, singleLine = single,
         textStyle = TextStyle(p.text, (size * Prefs.fontScale.f).sp, FontWeight(Prefs.fontWeight()), fontFamily = LocalFont.current),
         cursorBrush = SolidColor(p.accent), keyboardOptions = KeyboardOptions(if (caps) KeyboardCapitalization.Sentences else KeyboardCapitalization.None, imeAction = if (single) action else ImeAction.Default),
         keyboardActions = KeyboardActions { onAction() },

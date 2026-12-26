@@ -346,17 +346,16 @@ fun Modifier.homeSwipes(run: (Act) -> Unit): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         val first = awaitFirstDown(requireUnconsumed = false)
         if (Ui.busy || Ui.editing) return@awaitEachGesture
-        val v = VelocityTracker()
+        val v = VelocityTracker(); v.addPosition(first.uptimeMillis, first.position)
         var act: Act? = null; var follow = false; var fired = false
         while (true) {
             val e = awaitPointerEvent()
             val c = e.changes.firstOrNull { it.id == first.id } ?: break
-            if (!c.pressed) break
             v.addPosition(c.uptimeMillis, c.position)
             val d = c.position - first.position
             if (act == null) {
                 if (c.isConsumed || e.changes.size > 1 || Drag.armed) break
-                if (d.getDistance() < viewConfiguration.touchSlop) continue
+                if (d.getDistance() < viewConfiguration.touchSlop) { if (c.pressed) continue else break }
                 if (abs(d.y) < abs(d.x) * 1.2f) break
                 act = if (d.y < 0) (if (Ui.dockRect.contains(first.position)) Prefs.gDockUp() else Prefs.gUp())
                 else if (Prefs.gSplit()) (if (first.position.x < size.width / 2) Prefs.gLeftDown() else Prefs.gRightDown()) else Prefs.gDown()
@@ -365,6 +364,7 @@ fun Modifier.homeSwipes(run: (Act) -> Unit): Modifier = pointerInput(Unit) {
             c.consume()
             if (follow) Ui.scope.launch { Ui.drawer.snapTo((-d.y * Prefs.gSens.f / (size.height * .62f)).coerceIn(0f, 1f)) }
             else if (!fired && abs(d.y) > 56.dp.toPx() / Prefs.gSens.f) { fired = true; Ui.haptic(); run(act) }
+            if (!c.pressed) break
         }
         if (follow) { val vy = v.calculateVelocity().y; if (vy < -600 || (Ui.drawer.value > .4f && vy < 600)) Ui.openDrawer() else Ui.closeDrawer() }
     }

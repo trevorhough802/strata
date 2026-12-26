@@ -102,6 +102,13 @@ object Ui {
     fun closeDrawer() { scope.launch { drawer.animateTo(0f, Motion.panel()) } }
     fun openSearch(seed: String = "") { searchSeed = seed; palette = false; search = true }
 
+    fun typed(c: Int): Boolean = when {
+        c > 32 && !busy && Core.onboarded -> { openSearch(c.toChar().toString()); true }
+        // Keys that arrive before the search field is ready still count.
+        c >= 32 && search && sheets.isEmpty() -> { searchSeed += c.toChar(); true }
+        else -> false
+    }
+
     val busy get() = drawer.value > 0f || search || folder != null || sheets.isNotEmpty() || menu != null || resize != null || overview || pad != null
 
     /** Closes the topmost thing. False when there was nothing to close. */

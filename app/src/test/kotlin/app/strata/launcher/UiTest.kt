@@ -208,6 +208,21 @@ class UiTest {
         rule.runOnUiThread { Ui.open(Ui.Sheet.Focus) }; shot("28-focus-sheet"); rule.runOnUiThread { Core.endFocus() }
     }
 
+    @Test fun flickWithDroppedFramesIsNotATap() {
+        start(); var tapped = 0; val a = homeItem(Core.layout.pages[0].items.first { it.kind == Kind.APP }.let { Core.appIndex[it.app]!!.label })!!
+        val before = Core.usage.size to Core.usage.values.sumOf { it.count }
+        // The finger lands on an icon and is next seen lifting far below it: one jump, no moves between.
+        rule.onRoot().performTouchInput { down(centre(Core.appIndex[a.app]!!.label)); updatePointerTo(0, Offset(centre(Core.appIndex[a.app]!!.label).x, centre(Core.appIndex[a.app]!!.label).y + 300f)); advanceEventTime(60); up() }; settle()
+        assertEquals(before, Core.usage.size to Core.usage.values.sumOf { it.count }); assertEquals(0, tapped)
+        assertTrue("swipe did nothing", Ui.search || Ui.sheets.isNotEmpty())
+    }
+
+    @Test fun typingAtHomeKeepsEveryLetterInOrder() {
+        start(); rule.runOnUiThread { "to".forEach { assertTrue(Ui.typed(it.code)) } }; settle()
+        rule.onNode(hasSetTextAction()).performTextInput("day"); settle()
+        assertEquals("today", Ui.searchSeed)
+    }
+
     @Test fun dragMovesRemovesAndDocks() {
         start(); val i = Core.layout.pages[0].items.first { it.kind == Kind.APP }; val n = Core.appIndex[i.app]!!.label
         rule.runOnUiThread { app.strata.launcher.ui.measureHome() }; val g = Ui.grid

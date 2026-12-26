@@ -127,8 +127,7 @@ class MainActivity : ComponentActivity() {
 
     /** Typing on a hardware keyboard anywhere on the home screen starts a search. */
     override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
-        val c = e.unicodeChar
-        if (c > 32 && !e.isCtrlPressed && !Ui.busy && Core.onboarded) { Ui.openSearch(c.toChar().toString()); return true }
+        if (!e.isCtrlPressed && Ui.typed(e.unicodeChar)) return true
         if (e.isCtrlPressed && code == KeyEvent.KEYCODE_Z) { Actions.run(Act(if (e.isShiftPressed) "redo" else "undo"), this); return true }
         return super.onKeyDown(code, e)
     }

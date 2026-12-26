@@ -101,8 +101,8 @@ fun Modifier.itemTouch(label: String, onTap: () -> Unit, onLong: () -> Unit, onD
                         val m = if (c == null) Offset.Zero else c.position - d.position
                         result = when {
                             c == null || e.changes.size > 1 || c.isConsumed -> "cancel"
-                            !c.pressed -> { c.consume(); "tap" }
-                            m.getDistance() < viewConfiguration.touchSlop -> ""
+                            // Distance first: when frames drop, a flick can arrive as just a touch and a lift.
+                            m.getDistance() < viewConfiguration.touchSlop -> if (c.pressed) "" else { c.consume(); "tap" }
                             abs(m.y) > abs(m.x) && m.y < 0 && up != null -> { c.consume(); "up" }
                             abs(m.y) > abs(m.x) && m.y > 0 && down != null -> { c.consume(); "down" }
                             else -> "cancel"

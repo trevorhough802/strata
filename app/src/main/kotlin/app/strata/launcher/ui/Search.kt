@@ -74,7 +74,7 @@ private val androidPages = listOf(
 fun SearchView() {
     val c = LocalContext.current; val p = LocalPal.current
     val kb = LocalSoftwareKeyboardController.current
-    var q by remember { mutableStateOf(Ui.searchSeed) }
+    var q by Ui::searchSeed
     val focus = remember { FocusRequester() }
     val palette = Ui.palette
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() }; kb?.show() }
